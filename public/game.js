@@ -631,6 +631,17 @@ async function boot(){
    makeBox(scene,gold,x,course.heightAt(x,z)+.08,z,.9,.035,.29);
   }
  }
+ if(course.routeCheck){
+  const point=course.routeCheck;
+  for(const side of [-1,1]){
+   const s=course.nearest(point.x,point.z).along,p=course.frame(s);
+   const x=p.x+p.nx*5.8*side,z=p.z+p.nz*5.8*side;
+   const y=course.heightAt(x,z);
+   makeBox(scene,timber,x,y+.75,z,.14,1.5,.14);
+   const marker=makeBox(scene,gold,x,y+1.5,z,.75,.43,.13);
+   marker.rotation.y=p.yaw;
+  }
+ }
  const overviewGeo=new THREE.BufferGeometry().setFromPoints(course.route.map(p=>new THREE.Vector3(p.x,p.y+1.8,p.z)));
  const overview=new THREE.Line(overviewGeo,new THREE.LineBasicMaterial({color:0xffdc86}));scene.add(overview);
  const wheelGeo=new THREE.CylinderGeometry(.49,.49,.39,13);wheelGeo.rotateZ(Math.PI/2);
@@ -1368,7 +1379,7 @@ async function boot(){
    el('timer').textContent=pretty(clock(inputs.length));
    const progress=car.done?100:Math.min(99,Math.round((car.checkpoint+1)/course.checkpoints.length*100));
    el('raceProgress').value=progress;
-   el('progress').textContent=car.missedCheckpoint?'Missed checkpoint · turn back':progress+'% complete';
+   el('progress').textContent=car.missedCheckpoint?(course.routeCheck?'Pass the gold markers before finishing':'Missed checkpoint · turn back'):progress+'% complete';
    el('speed').textContent=Math.round(car.speed*3.6);el('surface').textContent=now<rampNoticeUntil?'RAMP BOOST':car.grounded?'km/h':'AIRBORNE';
    el('drift').textContent=car.drift?'DRIFTING':'GRIP';el('drift').classList.toggle('sliding',car.drift);
   }

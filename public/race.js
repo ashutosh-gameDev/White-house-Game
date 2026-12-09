@@ -24,12 +24,13 @@ export function snapshot(car){
 export function makeCar(course){
  const sim=createVehicle(course);
  place(sim,course.spawn);
- return {sim,pose:snapshot({sim}),ticks:0,done:false,steer:0,angle:0,checkpoint:-1,
+ return {sim,pose:snapshot({sim}),ticks:0,done:false,routeChecked:false,steer:0,angle:0,checkpoint:-1,
   jumpHeld:false,launchUsed:false,airTicks:0,landingTicks:0,drift:false,grounded:false,speed:0,forward:0,reset:false};
 }
 function recover(car,course){
  place(car.sim,course.spawn);
  car.checkpoint=-1;
+ car.routeChecked=false;
  car.reset=true;car.steer=0;car.angle=0;car.launchUsed=false;car.airTicks=0;car.landingTicks=0;
 }
 export function step(car,mask,course){
@@ -87,7 +88,12 @@ export function step(car,mask,course){
  if(course.freeform){
   const checkpoint=checkpoints[car.checkpoint+1];
   if(checkpoint&&Math.abs(checkpoint.y-next.y)<9&&Math.hypot(checkpoint.x-next.x,checkpoint.z-next.z)<13)car.checkpoint++;
-  if(entersFinishGate(course,p,next))car.done=true;
+  const check=course.routeCheck;
+  if(check&&Math.hypot(check.x-next.x,check.z-next.z)<14&&Math.abs(check.y-next.y)<7)car.routeChecked=true;
+  if(entersFinishGate(course,p,next)){
+   if(!check||car.routeChecked)car.done=true;
+   else car.missedCheckpoint=true;
+  }
   return;
  }
  if(checkpoints[car.checkpoint+1]?.z<=next.z){

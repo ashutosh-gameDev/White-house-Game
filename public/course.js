@@ -17,7 +17,12 @@ export function eventFor(now=Date.now()){
  const prefix=['Khimsar','Hampi','Majuli','Chitkul','Malana','Mandawa','Kumbalangi','Ziro'];
  const suffix=['Village Trail','River Road','Hill Track','Field Loop','Ghat Run','Dirt Stage'];
  const name=prefix[Math.floor(rand()*prefix.length)]+' '+suffix[Math.floor(rand()*suffix.length)];
- return {day,seed,name,biome:Math.floor(rand()*3),length:day>=DYNAMIC_STAGE_DAY?320:448+Math.floor(rand()*5)*32};
+ const biome=Math.floor(rand()*3);
+ if(day<DYNAMIC_STAGE_DAY)return {day,seed,name,biome,length:448+Math.floor(rand()*5)*32};
+ const offset=day-DYNAMIC_STAGE_DAY;
+ const layout=routeDesigns[(offset*5+1)%routeDesigns.length];
+ const length=layout==='straight'?560:[320,560,800][Math.floor(rand()*3)];
+ return {day,seed,name,biome,length,layout};
 }
 export const palettes=[
  {sky:0xb7d6c5,water:0x3eaea6,road:0xc37945,shore:0xefcc8a,meadow:0xdab35f,rock:0xa97675,trees:[0xd47937,0xecab52,0x427652]},
@@ -34,7 +39,7 @@ export const regions={
 };
 export function regionalEvent(base,region){
  const settings=regions[region];
- return {...base,region,seed:(base.seed^Math.imul(Object.keys(regions).indexOf(region)+1,0x9e3779b1))>>>0,length:base.day>=DYNAMIC_STAGE_DAY?320:settings.length,name:settings.name};
+ return {...base,region,seed:(base.seed^Math.imul(Object.keys(regions).indexOf(region)+1,0x9e3779b1))>>>0,length:base.day>=DYNAMIC_STAGE_DAY?base.length:settings.length,name:settings.name};
 }
 export const routeDesigns=["02","08","18","01","03","05","06","11","12","14","17","straight"];
 export function stageSettings(values={}){
@@ -54,10 +59,8 @@ export function stageSettings(values={}){
 export function configuredStage(base,values){
  const {terrain,curves,obstacles,season,light,weather,layout,water,climb,roughness,houses,mapSize}=stageSettings(values);
  const event=terrain?regionalEvent(base,terrain):{...base};
- if(base.day>=DYNAMIC_STAGE_DAY){
-  const size=mapSize??(layout==='straight'?'large':'compact');
-  event.length={compact:320,large:560,rally:800}[size];
- }
+ if(base.day>=DYNAMIC_STAGE_DAY&&mapSize)event.length={compact:320,large:560,rally:800}[mapSize];
+ else if(base.day>=DYNAMIC_STAGE_DAY&&layout==='straight'&&event.length<560)event.length=560;
  if(curves!==undefined)event.curves=curves;
  if(obstacles!==undefined)event.obstacles=obstacles;
  for(const [key,value] of Object.entries({layout,water,climb,roughness,houses})){
@@ -498,10 +501,35 @@ function makeReferenceCourse(event){
   if(y<1||nearest(x,z).distance<8.5||props.some(p=>(p.x-x)**2+(p.z-z)**2<10))continue;
   props.push({x,y,z,tree:random()>(region?.trees===0?.9:.32),scale:.75+random()*1.45,tone:Math.floor(random()*3)});
  }
+ const start=frame(0),finish=frame(length);
+ const separation=Math.hypot(finish.x-start.x,finish.z-start.z);
+ let routeCheck;
+ if(separation<46){
+  const nx=(finish.z-start.z)/separation,nz=(start.x-finish.x)/separation;
+  const candidates=[];
+  for(let i=4;i<=16;i++){
+   const x=lerp(start.x,finish.x,i/20),z=lerp(start.z,finish.z,i/20);
+   const clearance=nearest(x,z).distance;
+   if(clearance>8.1&&heightAt(x,z)>1)candidates.push({x,z,clearance});
+  }
+  candidates.sort((a,b)=>b.clearance-a.clearance);
+  const divider=candidates[0];
+  if(divider){
+   for(const offset of [0,-2.7,2.7,-5.4,5.4]){
+    const x=divider.x+nx*offset,z=divider.z+nz*offset,y=heightAt(x,z);
+    if(y<1||nearest(x,z).distance<8.1||buildings.some(b=>Math.hypot(b.x-x,b.z-z)<6))continue;
+    props.push({x,y,z,scale:2.55,tree:false,tone:0,divider:true});
+   }
+  }
+  const middle=route.slice(Math.floor(route.length*.35),Math.ceil(route.length*.70));
+  routeCheck=middle.reduce((best,point)=>{
+   const clearance=p=>Math.min(Math.hypot(p.x-start.x,p.z-start.z),Math.hypot(p.x-finish.x,p.z-finish.z));
+   return clearance(point)>clearance(best)?point:best;
+  });
+ }
  const checkpoints=Array.from({length:length/16},(_,i)=>frame(i*16));
  checkpoints.push(frame(length));
- const start=frame(0);
- return {event,region,dynamic:true,freeform:true,grid,vertices,facets,indices:Uint32Array.from(indices),
+ return {event,region,dynamic:true,freeform:true,routeCheck,grid,vertices,facets,indices:Uint32Array.from(indices),
   route,at,frame,nearest,roadHeight,heightAt,checkpoints,gap,bridge,bridgePlanks,props,buildings,
   shortcuts:[],shortcutAt:()=>null,rampCenters:[],boostRamps:[],launchProfiles:[],
   spawn:{x:start.x,y:start.y+1.05,z:start.z,qy:Math.sin(start.yaw/2),qw:Math.cos(start.yaw/2)}};
