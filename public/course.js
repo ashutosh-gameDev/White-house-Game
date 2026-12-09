@@ -1,5 +1,6 @@
 export const DAY=86400000;
 export const DT=1/60;
+const DYNAMIC_STAGE_DAY=20797; // 2026-12-10 UTC
 export const FINISH_GATE={postOffset:5.45,postWidth:.32,crossingOffset:.15};
 export const inputCodes='0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_';
 export function mulberry32(seed){
@@ -16,7 +17,7 @@ export function eventFor(now=Date.now()){
  const prefix=['Khimsar','Hampi','Majuli','Chitkul','Malana','Mandawa','Kumbalangi','Ziro'];
  const suffix=['Village Trail','River Road','Hill Track','Field Loop','Ghat Run','Dirt Stage'];
  const name=prefix[Math.floor(rand()*prefix.length)]+' '+suffix[Math.floor(rand()*suffix.length)];
- return {day,seed,name,biome:Math.floor(rand()*3),length:448+Math.floor(rand()*5)*32};
+ return {day,seed,name,biome:Math.floor(rand()*3),length:day>=DYNAMIC_STAGE_DAY?320:448+Math.floor(rand()*5)*32};
 }
 export const palettes=[
  {sky:0xb7d6c5,water:0x3eaea6,road:0xc37945,shore:0xefcc8a,meadow:0xdab35f,rock:0xa97675,trees:[0xd47937,0xecab52,0x427652]},
@@ -33,16 +34,17 @@ export const regions={
 };
 export function regionalEvent(base,region){
  const settings=regions[region];
- return {...base,region,seed:(base.seed^Math.imul(Object.keys(regions).indexOf(region)+1,0x9e3779b1))>>>0,length:settings.length,name:settings.name};
+ return {...base,region,seed:(base.seed^Math.imul(Object.keys(regions).indexOf(region)+1,0x9e3779b1))>>>0,length:base.day>=DYNAMIC_STAGE_DAY?320:settings.length,name:settings.name};
 }
+export const routeDesigns=["02","08","18","01","03","05","06","11","12","14","17","straight"];
 export function stageSettings(values={}){
  const settings={};
- for(const [key,max] of [['curves',10],['obstacles',50]]){
+ for(const [key,max] of [['curves',10],['obstacles',50],['climb',12],['roughness',6],['houses',8]]){
   const value=values[key];
   if((typeof value==='number'||typeof value==='string')&&/^\d+$/.test(String(value))&&Number(value)<=max)settings[key]=Number(value);
  }
  for(const [key,choices] of [
-  ['terrain',Object.keys(regions)],['season',['spring','summer','autumn','winter']],
+  ['layout',routeDesigns],['mapSize',['compact','large','rally']],['water',['river','pond','dry']],['terrain',Object.keys(regions)],['season',['spring','summer','autumn','winter']],
   ['light',['clear','sunset','night']],['weather',['clear','rain','snow','mist']]
  ]){
   if(choices.includes(values[key]))settings[key]=values[key];
@@ -50,10 +52,17 @@ export function stageSettings(values={}){
  return settings;
 }
 export function configuredStage(base,values){
- const {terrain,curves,obstacles,season,light,weather}=stageSettings(values);
+ const {terrain,curves,obstacles,season,light,weather,layout,water,climb,roughness,houses,mapSize}=stageSettings(values);
  const event=terrain?regionalEvent(base,terrain):{...base};
+ if(base.day>=DYNAMIC_STAGE_DAY){
+  const size=mapSize??(layout==='straight'?'large':'compact');
+  event.length={compact:320,large:560,rally:800}[size];
+ }
  if(curves!==undefined)event.curves=curves;
  if(obstacles!==undefined)event.obstacles=obstacles;
+ for(const [key,value] of Object.entries({layout,water,climb,roughness,houses})){
+  if(value!==undefined)event[key]=value;
+ }
  return {event,options:{season,light,weather:weather??(season==='winter'?'snow':season?'clear':undefined)}};
 }
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -61,12 +70,15 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const cubic=(a,b,c,d,t)=>b+.5*t*((c-a)+t*((2*a-5*b+4*c-d)+t*(3*(b-c)+d-a)));
 export function makeCourse(event){
+ if(event.day>=DYNAMIC_STAGE_DAY)return makeReferenceCourse(event);
  const region=Object.hasOwn(regions,event.region)?regions[event.region]:null;
  const random=mulberry32(event.seed^0x2ba57489);
- const span=region?16:32, count=event.length/span;
- const crossing=(Math.floor(count*.53))*span;
- const valleyHalf=event.region==='himachal'?16:event.region==='northeast'?12:6;
- const gap=region&&!region.river?[event.length+500,event.length+512]:[crossing-valleyHalf,crossing+valleyHalf];
+ const dynamic=event.day>=DYNAMIC_STAGE_DAY;
+ const span=dynamic?16:region?16:32, count=event.length/span;
+ const layoutRandom=mulberry32(event.seed^0x642df317);
+ const crossing=Math.floor(count*(dynamic?.30+layoutRandom()*.36:.53))*span;
+ const valleyHalf=dynamic?6+2*Math.floor(layoutRandom()*5):event.region==='himachal'?16:event.region==='northeast'?12:6;
+ const gap=!dynamic&&region&&!region.river?[event.length+500,event.length+512]:[crossing-valleyHalf,crossing+valleyHalf];
  const range=25+random()*20;
  const controls=Array.from({length:count+1},(_,i)=>({
   x:i===0?0:(random()-.5)*2*range,
@@ -79,7 +91,7 @@ export function makeCourse(event){
   controls[i].y=clamp(controls[i].y,controls[i-1].y-6,controls[i-1].y+6);
  }
  const bank=Math.floor(crossing/span);
- const bridge=Boolean(region?.river);
+ const bridge=dynamic||Boolean(region?.river);
  const islandX=controls[bank].x;
  for(let i=bank-1;i<=bank+1;i++)controls[i]={x:islandX+(i-bank)*3,y:8+(i-bank)*.35};
  for(const i of [bank-2,bank+2]){
@@ -124,13 +136,55 @@ export function makeCourse(event){
  const rampsByRegion={plains:[110],kutch:[406],northeast:[114,400],thar:[106,226,418],himachal:[92,366],ladakh:[174,396]};
  const extras=region?[54,Math.round(event.length*.66/2)*2,event.length-54]:[];
  const rampCenters=[...(rampsByRegion[event.region]??[96,event.length-98]),...extras].filter(z=>Math.abs(z-gap[0])>24);
- if(Number.isInteger(event.curves)&&event.curves>=0&&event.curves<=10){
+ if(!dynamic&&Number.isInteger(event.curves)&&event.curves>=0&&event.curves<=10){
   const amplitude=Math.min(region?.bend??28,event.length/(Math.max(1,event.curves)*3));
   for(const [i,point] of controls.entries()){
    point.x=amplitude*Math.sin(Math.PI*event.curves*i/count);
   }
  }
 
+ const meander=(amp,frequency,phase,x)=>amp*Math.sin(x*frequency+phase);
+ const riverPhase=dynamic?layoutRandom()*Math.PI*2:0;
+ const ponds=dynamic?Array.from({length:1+Math.floor(layoutRandom()*3)},(_,i)=>({
+  z:event.length*(.16+i*.31+layoutRandom()*.14),side:layoutRandom()<.5?-1:1,
+  offset:30+layoutRandom()*10,width:10+layoutRandom()*6,length:14+layoutRandom()*11
+ })):[];
+ if(dynamic){
+  // Open sections inspired by the reference sheets: comb, hooked S, and W.
+  const profiles=[
+   [0,-1,-1,.92,.92,-.84,-.84,.63,.63,0],
+   [0,.74,1,.61,-.63,-1,-.46,.88,.78,0],
+   [0,-.92,-.48,.94,.52,-.95,-.54,.82,.48,0]
+  ];
+  const profile=profiles[event.seed%profiles.length];
+  const amplitude=(layoutRandom()<.5?-1:1)*(45+layoutRandom()*10);
+  const curveScale=.8+(event.curves??5)*.04;
+  const startHeight=Math.max(4,region?.base??5);
+  const climb=16+layoutRandom()*10;
+  const ridgeHeight=3.4+(region?.grade??3)*.55;
+  const verticalPhase=layoutRandom()*Math.PI*2;
+  for(let i=0;i<=count;i++){
+   const progress=i/count;
+   const offset=progress*(profile.length-1);
+   const index=Math.min(profile.length-2,Math.floor(offset));
+   const x=amplitude*curveScale*lerp(profile[index],profile[index+1],ease(offset-index));
+   const hills=ridgeHeight*Math.sin(progress*Math.PI)*Math.sin(progress*Math.PI*5+verticalPhase);
+   controls[i]={x,y:startHeight+climb*(.62*progress+.38*progress**3)+hills};
+  }
+  // Keep the crossing and both gates straight and let the river wind beyond the deck.
+  const bridgeX=controls[bank].x;
+  for(let i=bank-1;i<=bank+1;i++)controls[i].x=bridgeX;
+  const maxShift=span*1.95;
+  for(const direction of [-1,1]){
+   for(let i=bank+2*direction;i>=0&&i<=count;i+=direction){
+    const previous=controls[i-direction].x;
+    controls[i].x=clamp(controls[i].x,previous-maxShift,previous+maxShift);
+   }
+  }
+  controls[0].x=controls[1].x;
+  controls[count].x=controls[count-1].x;
+ }
+ for(const pond of ponds)pond.x=controls[Math.round(pond.z/span)].x+pond.side*pond.offset;
  const at=z=>{
   const k=clamp(z/span,0,count),i=Math.min(count-1,Math.floor(k)),t=k-i;
   const a=controls[Math.max(0,i-1)],b=controls[i],c=controls[i+1],d=controls[Math.min(count,i+2)];
@@ -166,7 +220,7 @@ export function makeCourse(event){
   }
  }
  const shortcuts=[];
- if(region){
+ if(region||dynamic){
   for(const [a,b] of [[36,104],[132,192],[event.length-166,event.length-96]]){
    if(a<gap[1]+5&&b>gap[0]-5)continue;
    const first=at(a),last=at(b);
@@ -191,7 +245,7 @@ export function makeCourse(event){
  const rough=mulberry32(event.seed^0x84753f12);
  for(let j=0;j<grid.nz;j++){
   const z=grid.z+j*grid.step,c=at(z),road=roadHeight(z);
-  const half=36+8*(random()-.5)+7*(z/event.length);
+  const half=36+8*(random()-.5)+7*(z/event.length)+(dynamic?5*baseLedge(31,z*.55,event.seed):0);
   for(let i=0;i<grid.nx;i++){
    const x=grid.x+i*grid.step,index=j*grid.nx+i,d=Math.abs(x-c.x);
    const ledge=baseLedge(x,z,event.seed);
@@ -228,7 +282,21 @@ export function makeCourse(event){
     const cut=ease(clamp(1-bankDistance/21,0,1))*ease(clamp((d-6)/12,0,1));
     height=lerp(height,-4,cut*.82);
    }
-   if(z>gap[0]&&z<gap[1])height=deepValley?-13:-3;
+   if(dynamic){
+    const away=x-controls[bank].x;
+    const winding=ease(clamp((Math.abs(away)-9)/29,0,1));
+    const riverCenter=crossing+winding*(meander(22,.061,riverPhase,away)+meander(7,.112,riverPhase,away));
+    const riverWidth=valleyHalf+winding*meander(3,.095,riverPhase,away);
+    const channel=(d<9?Math.abs(z-crossing)-valleyHalf:Math.abs(z-riverCenter)-riverWidth);
+    const riverBank=d<9?Number(channel>=0):ease(clamp(channel/7,0,1));
+    height=lerp(deepValley?-8:-3,height,riverBank);
+    for(const pond of ponds){
+     if(d<11)continue;
+     const distance=Math.hypot((x-pond.x)/pond.width,(z-pond.z)/pond.length);
+     const pondBank=ease(clamp((distance-.74)/.40,0,1));
+     height=lerp(-2.8,height,pondBank);
+    }
+   }else if(z>gap[0]&&z<gap[1])height=deepValley?-13:-3;
    levels[index]=Math.max(deepValley?-14:-4,height);
    vertices.set([x,levels[index],z],index*3);
    facets[index]=rough();
@@ -250,7 +318,8 @@ export function makeCourse(event){
   route.push({x:p.x,y:roadHeight(z),z});
  }
  const buildings=[];
- for(const [i,fraction] of [.085,.30,.74,.925].entries()){
+ const villageSites=dynamic?[.075,.11,.24,.27,.35,.64,.69,.78,.83,.92]:[.085,.30,.74,.925];
+ for(const [i,fraction] of villageSites.entries()){
   const z=Math.round(event.length*fraction/2)*2,side=i%2?1:-1;
   if(z>gap[0]-17&&z<gap[1]+17)continue;
   const x=at(z).x+side*(13+random()*2),y=heightAt(x,z);
@@ -260,7 +329,7 @@ export function makeCourse(event){
  }
  const props=[];
  const obstacleTarget=event.obstacles??Infinity;
- for(let i=0;i<(event.obstacles===undefined?430:20000)&&props.length<obstacleTarget;i++){
+ for(let i=0;i<(event.obstacles===undefined?(dynamic?640:430):20000)&&props.length<obstacleTarget;i++){
   const z=-16+random()*(event.length+32),x=at(z).x+(random()-.5)*114;
   const shortcut=shortcutAt(z);
   if(shortcut&&Math.abs(x-shortcut.x)<5.8)continue;
@@ -276,7 +345,7 @@ export function makeCourse(event){
  const checkpoints=route.filter((p,i)=>i%12===0&&(p.z<gap[0]-5||p.z>gap[1]+6));
  const a=route[0],b=route[2], dx=b.x-a.x,dz=b.z-a.z;
  const len=Math.sqrt(dx*dx+dz*dz),w=Math.sqrt((1+dz/len)/2);
- return {event,region,route,props,buildings,gap,bridge,bridgePlanks,shortcuts,shortcutAt,rampCenters,boostRamps,launchProfiles,grid,vertices,indices:Uint32Array.from(indices),facets,at,roadHeight,heightAt,checkpoints,spawn:{x:a.x,y:a.y+1.05,z:a.z,qy:dx/(2*len*w),qw:w}};
+ return {event,region,dynamic,route,props,buildings,gap,bridge,bridgePlanks,shortcuts,shortcutAt,rampCenters,boostRamps,launchProfiles,grid,vertices,indices:Uint32Array.from(indices),facets,at,roadHeight,heightAt,checkpoints,spawn:{x:a.x,y:a.y+1.05,z:a.z,qy:dx/(2*len*w),qw:w}};
 }
 function baseLedge(x,z,seed){
  const point=(i,j)=>{
@@ -287,4 +356,153 @@ function baseLedge(x,z,seed){
  const px=x/11,pz=z/13,ix=Math.floor(px),iz=Math.floor(pz);
  const u=ease(px-ix),v=ease(pz-iz);
  return lerp(lerp(point(ix,iz),point(ix+1,iz),u),lerp(point(ix,iz+1),point(ix+1,iz+1),u),v);
+}
+
+const elevationTiles=["XD5UHx8fHx8fHylFWUgmH3VQIh8jOjwkIlGHhYCTWyQfHx8gSWJ0m4dZNzMwV4wsHyApSX6AfH49OW6HZTaNLihWhYxxLylXsHZZXIE5gCdJlmdKNjpvXppXKU1uTGwjUo8wSDdwUS5ZgDBiVEN4JjyCJEJcbCoxcXctY10xiDAnfCU6hkQpW4k1I0FvNJFII3goTp04KV9+NicocZuNQSZ5KXO5ZDdTiodteKuYQiM5hChWi6KVkpWcpJA9ZUsfTJAsIiw4NTI1PEAzJVJ8J0WNZ0NQXlxdX2BaSUV+eSgnXYuOe3Vzc3FycXqJf0wgHiUwKSAfHx8eHh4gKCohHw==","Y2EwHx8eHx8fHy1JVkgoH1ByKR8fHitRZXGAjJmWYSQeHh4fHyJZkmJBOzE8dY04HyEoIx4na4w3PmNcL0SXPyZZeHNENVuWjJCJlVkzkDNIjYx5jmRBWF1JQH9rM4AiWJAwJSlWhFRPZHeFTC5zH0qAIiMzMkuDkJmnjTEtch8shyw3d4puPzs7QJdSLnEfIH44RZuxjo90SESLYDF8HyKCOUKhZyYpS4OTj0cykCwzlDEugFxbZkYrRD4tVZU8RZk3IXF6UUVcaElEW4eNOzqTeWOaSy0fLFaQlZuUbSojV4qSYS0fHx8kRGdxYTUfHiExMyQfHx8fHh4kJyEfHw==","c48rHzBUVz4oJS5PXFQwH2FqLCZllI+AcXhzfY2QZCkfHx8se4lFJyc3PDgydIcwHx8fI2qJQi0zcouDS0iHKx8nMShBjnthfYA4gl1NciMyd5F7YGBmfnI5OIo8YFUfXYVBY4tFKSonJnBpJHNAH2dxLDlzpFxiWDJfcTCGSx5CkXeNZJt7fJd3LYg/eV0eIj9aQiN0bFFmjD9Mb01rHh8gHx8zklcqLFh+XJE1hSkvYnRzi4cuHR4mY5N4L4pBX5ZYX2I5Li0tLTBHODGRUGOWTD5LX2BfX2FfSj5pkkY/dYuCcG1sbW1rbHSDflgnHyktJR8eHh8fHx8gJioiHg=="].map(encoded=>Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)));
+
+function makeReferenceCourse(event){
+ const region=regions[event.region]??null;
+ const random=mulberry32(event.seed^0x799853d1);
+ const rotation=Math.floor(random()*4)*Math.PI/2;
+ const mirror=random()<.5?-1:1;
+ const defaultClimb=5+random()*2;
+ const climb=event.climb??defaultClimb;
+ // Open traces of route silhouettes 02, 08 and 18 from the reference sheet.
+ const traces=[
+  [[-47,42],[-34,26],[-44,3],[-30,-10],[-15,2],[-12,25],[12,27],[24,13],[14,-10],[-14,-25],[-20,-41],[4,-50],[23,-39],[45,-47],[49,-26],[34,-6],[39,13],[51,34],[34,46]],
+  [[-48,37],[-32,45],[-18,35],[3,41],[26,45],[45,31],[32,15],[11,13],[3,1],[15,-10],[4,-22],[-15,-15],[-25,0],[-39,1],[-44,-19],[-27,-39],[-7,-50],[16,-41],[37,-34],[45,-17]],
+  [[-47,37],[-27,44],[-8,41],[12,47],[39,40],[45,21],[25,12],[9,21],[-12,22],[-24,10],[-39,-5],[-48,-20],[-30,-34],[-16,-24],[1,-11],[23,-12],[17,-31],[3,-46],[27,-48],[44,-37]]
+,
+  [[-48,39],[-22,46],[10,41],[36,49],[48,28],[35,6],[31,-18],[43,-37],[28,-51],[8,-39],[9,-15],[-3,1],[-23,17],[-34,3],[-25,-21],[-39,-39]],
+  [[-44,40],[-18,47],[8,37],[34,43],[49,23],[36,3],[40,-18],[29,-40],[5,-48],[-17,-37],[-24,-16],[-13,-5],[5,-22],[19,-17],[17,4],[4,20],[-15,21],[-35,12],[-46,-6]],
+  [[-46,40],[-22,43],[2,40],[27,49],[46,34],[44,10],[29,-8],[41,-29],[28,-49],[5,-48],[-13,-37],[-7,-14],[9,10],[-4,25],[-23,19],[-33,1],[-46,-12]],
+  [[-43,44],[-17,43],[7,48],[34,39],[49,21],[34,4],[22,-13],[35,-31],[19,-50],[-2,-39],[-10,-18],[-30,-20],[-45,-5],[-28,10],[-6,11],[9,26],[-10,31],[-33,23]],
+  [[-46,42],[-18,46],[10,46],[38,44],[46,27],[27,17],[3,22],[-24,22],[-43,8],[-36,-12],[-19,-25],[-31,-42],[-15,-51],[7,-34],[14,-13],[30,-7],[43,-21],[35,-42],[16,-47]],
+  [[-45,38],[-29,47],[-14,28],[-15,9],[7,3],[28,13],[43,0],[29,-17],[7,-16],[-16,-28],[-40,-21],[-44,-38],[-24,-49],[-3,-42],[18,-49],[44,-40],[50,-18],[45,12],[48,36],[26,46]],
+  [[-46,40],[-22,47],[1,36],[26,44],[45,31],[39,12],[49,-8],[40,-28],[23,-46],[3,-44],[-7,-25],[-24,-34],[-44,-27],[-45,-9],[-30,5],[-9,2],[8,14],[20,29]],
+  [[-47,42],[-27,48],[-7,40],[16,47],[40,36],[43,12],[36,-9],[46,-30],[31,-47],[10,-42],[2,-21],[15,-8],[5,10],[-18,9],[-28,-12],[-45,-18],[-49,-38]]
+ ];
+ const design=routeDesigns.indexOf(event.layout);
+ const {length}=event;
+ const scale=length/320;
+ const straight=[[-43,44],[-42,17],[-40,-17],[-34,-41],[-16,-49],[6,-43],[17,-25],[15,2],[13,28],[23,44],[40,42],[49,25],[50,-5],[48,-42]];
+ const traceSource=event.layout==='straight'?straight:traces[design<0?event.seed%3:design];
+ const trace=traceSource.map(([u,v])=>{
+  const x=u*mirror*.84*scale,z=v*.84*scale;
+  return [x*Math.cos(rotation)-z*Math.sin(rotation),x*Math.sin(rotation)+z*Math.cos(rotation)];
+ });
+ const curve=[];
+ let arclength=0;
+ for(let i=0;i<trace.length-1;i++){
+  const a=trace[Math.max(0,i-1)],b=trace[i],c=trace[i+1],d=trace[Math.min(trace.length-1,i+2)];
+  for(let sample=0;sample<12;sample++){
+   const t=sample/12,x=cubic(a[0],b[0],c[0],d[0],t),z=cubic(a[1],b[1],c[1],d[1],t);
+   const previous=curve.at(-1);
+   if(previous)arclength+=Math.hypot(x-previous.x,z-previous.z);
+   curve.push({x,z,distance:arclength});
+  }
+ }
+ const [endX,endZ]=trace.at(-1),last=curve.at(-1);
+ arclength+=Math.hypot(endX-last.x,endZ-last.z);
+ curve.push({x:endX,z:endZ,distance:arclength});
+ const tile=elevationTiles[(design<0?event.seed:design)%elevationTiles.length];
+ const crossing=Math.round((.095+random()*.025)*length/2)*2;
+ const bridge=event.water!=='pond'&&event.water!=='dry';
+ const gap=bridge?[crossing-5,crossing+5]:[length+100,length+110];
+ function at(distance){
+  const t=distance/length;
+  const target=t*arclength;
+  let low=0,high=curve.length-1;
+  while(high-low>1){
+   const mid=(low+high)>>1;
+   if(curve[mid].distance<target)low=mid;else high=mid;
+  }
+  const a=curve[low],b=curve[high];
+  const blend=(target-a.distance)/(b.distance-a.distance);
+  return {x:lerp(a.x,b.x,blend),z:lerp(a.z,b.z,blend),y:4.5+climb*t+(climb===0?0:.5)*Math.sin(t*Math.PI*4)};
+ }
+ const roadHeight=distance=>at(distance).y;
+ function frame(distance){
+  const point=at(distance),before=at(distance-.75),after=at(distance+.75);
+  const yaw=Math.atan2(after.x-before.x,after.z-before.z);
+  return {...point,yaw,nx:Math.cos(yaw),nz:-Math.sin(yaw)};
+ }
+ const route=Array.from({length:length/2+1},(_,i)=>at(i*2));
+ const samples=Array.from({length:length/2+15},(_,i)=>at((i-7)*2));
+ function nearest(x,z){
+  let best=Infinity,index=0;
+  for(let i=0;i<samples.length;i++){
+   const p=samples[i],d=(x-p.x)**2+(z-p.z)**2;
+   if(d<best){best=d;index=i;}
+  }
+  return {distance:Math.sqrt(best),along:(index-7)*2,point:samples[index]};
+ }
+ const extent=Math.ceil(74*scale/2)*2;
+ const grid={x:-extent,z:-extent,step:2,nx:extent+1,nz:extent+1};
+ const vertices=new Float32Array(grid.nx*grid.nz*3),facets=new Float32Array(grid.nx*grid.nz),indices=[];
+ const inlet=frame(crossing);
+ const pondAngle=rotation+(random()-.5)*Math.PI,pondRadius=(47+random()*7)*scale;
+ const pondX=Math.cos(pondAngle)*pondRadius,pondZ=Math.sin(pondAngle)*pondRadius;
+ for(let j=0;j<grid.nz;j++)for(let i=0;i<grid.nx;i++){
+  const x=grid.x+i*2,z=grid.z+j*2,index=j*grid.nx+i;
+  const {distance,along,point}=nearest(x,z),radius=Math.hypot(x,z);
+  const u=clamp((x/scale+67)/134,0,1)*14.999,v=clamp((z/scale+67)/134,0,1)*14.999;
+  const col=Math.floor(u),row=Math.floor(v);
+  const l=row*16+col;
+  const image=lerp(lerp(tile[l],tile[l+1],u-col),lerp(tile[l+16],tile[l+17],u-col),v-row)/255;
+  const hill=6.5+(image-.42)*(event.roughness??1.8);
+  let height=lerp(point.y,hill,ease(clamp((distance-5)/17,0,1)))-Math.max(0,radius-59*scale)*2.1;
+  const dx=x-inlet.x,dz=z-inlet.z;
+  const lateral=dx*inlet.nx+dz*inlet.nz;
+  const channel=Math.abs(-dx*inlet.nz+dz*inlet.nx-2*Math.sin(lateral*.35));
+  if(along>gap[0]&&along<gap[1]&&distance<7)height=-3;
+  else if(distance>7){
+   const river=Number(bridge)*ease(clamp((8-channel)/5,0,1))*ease(clamp((29-Math.abs(lateral))/13,0,1));
+   const pond=event.water==='dry'?0:ease(clamp((12-Math.hypot(x-pondX,z-pondZ))/5,0,1));
+   height=lerp(height,-3,Math.max(river,pond));
+  }
+  vertices.set([x,Math.max(-4,height),z],3*index);
+  facets[index]=random();
+  if(i<grid.nx-1&&j<grid.nz-1)indices.push(index,index+grid.nx,index+1,index+1,index+grid.nx,index+grid.nx+1);
+ }
+ function heightAt(x,z){
+  const u=(x-grid.x)/2,v=(z-grid.z)/2,i=Math.floor(u),j=Math.floor(v);
+  if(i<0||j<0||i>=grid.nx-1||j>=grid.nz-1)return -4;
+  const a=j*grid.nx+i,b=a+1,c=a+grid.nx,d=c+1,fx=u-i,fz=v-j;
+  const y=k=>vertices[k*3+1];
+  return fx+fz<=1?y(a)*(1-fx-fz)+y(b)*fx+y(c)*fz:y(d)*(fx+fz-1)+y(b)*(1-fz)+y(c)*(1-fx);
+ }
+ const buildings=[];
+ for(const [i,s] of [24,43,108,117,188,201,260,276].entries()){
+  if(buildings.length>=(event.houses??8))break;
+  const p=frame(s*scale),side=i%2?1:-1,x=p.x+p.nx*side*13,z=p.z+p.nz*side*13;
+  const y=heightAt(x,z);
+  if(y<1||nearest(x,z).distance<10.5||buildings.some(b=>Math.hypot(b.x-x,b.z-z)<10))continue;
+  buildings.push({x,y,z,side,w:4.4,d:4.4,h:5+random()*2,tone:i%3});
+  for(let j=0;j<grid.nz;j++)for(let k=0;k<grid.nx;k++){
+   const index=(j*grid.nx+k)*3,px=vertices[index],pz=vertices[index+2];
+   const distance=Math.max(Math.abs(px-x),Math.abs(pz-z));
+   if(distance>6)continue;
+   const blend=ease(clamp((6-distance)/1.7,0,1));
+   vertices[index+1]=lerp(vertices[index+1],y,blend);
+  }
+ }
+ const bridgePlanks=[];
+ for(let s=gap[0]-1;bridge&&s<=gap[1]+1;s+=1.5){
+  const p=frame(s),a=at(s-.75),b=at(s+.75);
+  bridgePlanks.push({...p,length:Math.hypot(b.x-a.x,b.z-a.z),qy:Math.sin(p.yaw/2),qw:Math.cos(p.yaw/2)});
+ }
+ const props=[];
+ for(let i=0;i<420*scale&&props.length<(event.obstacles??Math.round(115*scale));i++){
+  const x=(random()-.5)*122*scale,z=(random()-.5)*122*scale,y=heightAt(x,z);
+  if(y<1||nearest(x,z).distance<8.5||props.some(p=>(p.x-x)**2+(p.z-z)**2<10))continue;
+  props.push({x,y,z,tree:random()>(region?.trees===0?.9:.32),scale:.75+random()*1.45,tone:Math.floor(random()*3)});
+ }
+ const checkpoints=Array.from({length:length/16},(_,i)=>frame(i*16));
+ checkpoints.push(frame(length));
+ const start=frame(0);
+ return {event,region,dynamic:true,freeform:true,grid,vertices,facets,indices:Uint32Array.from(indices),
+  route,at,frame,nearest,roadHeight,heightAt,checkpoints,gap,bridge,bridgePlanks,props,buildings,
+  shortcuts:[],shortcutAt:()=>null,rampCenters:[],boostRamps:[],launchProfiles:[],
+  spawn:{x:start.x,y:start.y+1.05,z:start.z,qy:Math.sin(start.yaw/2),qw:Math.cos(start.yaw/2)}};
 }

@@ -1,3 +1,4 @@
+import {cachedScores,readScores,rememberScores,confirmedBest,rememberBest} from '/score-cache.js';
 import * as THREE from 'three';
 import {countries,drawFlag,normalizeCountry} from '/countries.js';
 import {resultShare} from '/result-share.js';
@@ -451,7 +452,6 @@ async function launch(){
  let rivals=[],notice='';
  if(selected==='live'){
   play.disabled=true;
-  status.textContent='Loading saved flights…';
   try{
    if(!liveCache||liveCache.day!==daily.day||Date.now()>=liveCache.expires){
     const query=new URLSearchParams({mode:'live',driver:driverId??''});
@@ -466,6 +466,8 @@ async function launch(){
   }catch(error){notice=error.message+' Flying solo.';}
   finally{play.disabled=false;}
  }else if(selected==='ghost'){
+  play.disabled=true;
+  try{await refreshFlights();}finally{play.disabled=false;}
   if(validReplay(daily.ghost))rivals=[daily.ghost];
   else notice='No ghost available yet. Flying solo.';
  }else if(selected==='personal'&&personal){
@@ -503,7 +505,7 @@ function crash(){
  el('message').textContent='You flew '+result+' m through the city.';
  el('best').textContent='Best '+best+' m';
  play.textContent='Fly again';
- void submitFlight();
+ void submitFlight(result);
  el('controls').hidden=true;
  updateHud();
 }
@@ -651,36 +653,45 @@ showScores.onclick=()=>{
  renderScores();
  scoresPanel.hidden=false;
  showScores.setAttribute('aria-expanded','true');
+ void refreshFlights().then(renderScores);
 };
 el('closeScores').onclick=hideScores;
+const flightBoardUrl='/api/glider?'+new URLSearchParams(driverId?{driver:driverId}:{});
 let submitted=0;
-async function submitFlight(){
- if(!driverId||!inputLog.length||inputLog.length>MAX_TICKS)return;
+let verifiedDistance=confirmedBest('glider',daily.day,driverId,-1);
+const pendingDistances=new Set();
+async function submitFlight(distance){
+ if(!driverId||!inputLog.length||inputLog.length>MAX_TICKS||distance<=verifiedDistance||[...pendingDistances].some(score=>score>=distance))return;
+ pendingDistances.add(distance);
  const sequence=++submitted;
  const name=savePlayerName(pilot.value)||'Pilot';
 
- status.textContent='Verifying flight…';
  try{
-  const response=await fetch('/api/glider',{method:'POST',headers:{'Content-Type':'application/json'},
+  const response=await fetch('/api/glider',{signal:AbortSignal.timeout(10000),method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({day:daily.day,id:driverId,name,country:countryPicker.value,inputs:inputLog.join('')})});
   const result=await response.json();
   if(!response.ok)throw Error(result.error);
+  verifiedDistance=Math.max(verifiedDistance,result.distance);
+  rememberBest('glider',daily.day,driverId,verifiedDistance);
   if(sequence!==submitted)return;
   daily=result;
+  rememberScores(flightBoardUrl,daily);
+  rememberScores('/api/glider',{scores:daily.scores});
    status.textContent=result.rank?'Daily rank #'+result.rank:'Verified · outside today’s top 20';
   renderScores();
  }catch(error){if(sequence===submitted)status.textContent=error.message||'Leaderboard unavailable.';}
+ finally{pendingDistances.delete(distance);}
 }
-async function bootFlight(){
- try{
-  const query=new URLSearchParams(driverId?{driver:driverId}:{});
-  const response=await fetch('/api/glider?'+query,{signal:AbortSignal.timeout(5000)});
-  if(!response.ok)throw Error('Leaderboard unavailable.');
-  daily=await response.json();
- }catch{status.textContent='Leaderboard unavailable. You can still fly.';}
- loadPersonal();
- reset();
- play.disabled=false;
+function applyFlightBoard(data){
+ if(data?.day!==daily.day)return;
+ daily=data;
+ if(daily.rank)verifiedDistance=Math.max(verifiedDistance,daily.scores[daily.rank-1]?.distance??-1);
 }
-void bootFlight();
+async function refreshFlights(){
+ try{applyFlightBoard(await readScores(flightBoardUrl));}catch{}
+}
+applyFlightBoard(cachedScores(flightBoardUrl)?.data);
+loadPersonal();
+reset();
+play.disabled=false;
 requestAnimationFrame(frame);

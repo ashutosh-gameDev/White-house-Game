@@ -1,5 +1,5 @@
 export const games=[
- {id:'rally',title:'Daily Rally',href:'/',board:'/api/event'},
+ {id:'rally',title:'Daily Rally',href:'/daily-rally',board:'/api/event'},
  {id:'glider',title:'Space Glider',href:'/space-glider',board:'/api/glider'},
  {id:'rail',title:'Spiral Rail',href:'/spiral-rail'},
  {id:'jelly',title:'Pathru',href:'/pathru',board:'/api/jelly'},

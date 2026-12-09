@@ -1,3 +1,4 @@
+import {cachedScores,readScores,rememberScores,confirmedBest,rememberBest} from '/score-cache.js';
 import {resultShare} from '/result-share.js';
 import {makeAudio} from '/audio.js';
 import {STEP,TILE,WORLD_WIDTH,MAX_TICKS,MAX_INPUT_SIZE,climbSeed,platformDepth,platformsFor,createClimb,launchVector,stepClimb} from './climb.js';
@@ -18,7 +19,7 @@ let run=createClimb(daily.seed),ghosts=[],moves=[];
 let playing=false,aim=null,queued=null,keys=0,clock=0,frameAt=0,accumulator=0;
 let width=0,height=0,ratio=1,scale=1,offsetX=0,cameraX=0,cameraY=-480,squash=0,noticeUntil=0;
 import {bindPlayerName,savePlayerName} from '/player-name.js';
-let driverId,record=null,saving=false,lastSaveAt=0,knownHeight=0,personal=null;
+let driverId,record=null,saving=false,knownHeight=0,personal=null;
 const climbKey=()=> 'pathru-replay-v1-'+daily.day;
 function replay(record){
  try{
@@ -62,18 +63,22 @@ function drawBoard(){
 function showBoard(open){
  board.hidden=!open;
  boardButton.setAttribute('aria-expanded',String(open));
- if(open)drawBoard();
+ if(open){drawBoard();void refreshClimbs().then(()=>{if(!board.hidden)drawBoard();});}
 }
 boardButton.onclick=()=>showBoard(board.hidden);
 el('closeBoard').onclick=()=>showBoard(false);
-async function load(){
- try{
-  const query=new URLSearchParams(driverId?{driver:driverId}:{});
-  const response=await fetch('/api/jelly?'+query,{signal:AbortSignal.timeout(5000)});
-  if(!response.ok)throw Error();
-  daily=await response.json();
-  knownHeight=daily.rank?daily.scores[daily.rank-1]?.distance??0:0;
- }catch{message('Leaderboard unavailable. You can still climb.');}
+const climbBoardUrl='/api/jelly?'+new URLSearchParams(driverId?{driver:driverId}:{});
+function applyClimbBoard(data){
+ if(data?.day!==daily.day)return;
+ daily=data;
+ if(daily.rank)knownHeight=Math.max(knownHeight,daily.scores[daily.rank-1]?.distance??0);
+}
+async function refreshClimbs(){
+ try{applyClimbBoard(await readScores(climbBoardUrl));}catch{}
+}
+function load(){
+ knownHeight=confirmedBest('pathru',day,driverId,0);
+ applyClimbBoard(cachedScores(climbBoardUrl)?.data);
  try{
   const saved=JSON.parse(localStorage.getItem(climbKey()));
   if(replay(saved)&&Number.isFinite(saved.height))personal=saved;
@@ -88,16 +93,17 @@ async function start(){
  let opponents=[];
  if(selected==='live'){
   play.disabled=true;
-  message('Loading saved climbs…');
   try{
    const query=new URLSearchParams({mode:'live',driver:driverId??''});
-   const response=await fetch('/api/jelly?'+query,{signal:AbortSignal.timeout(5000)});
-   if(!response.ok)throw Error();
-   const result=await response.json();
-   if(result.day===daily.day)opponents=result.rivals;
+   const result=await readScores('/api/jelly?'+query);
+   if(result.day===daily.day)opponents=result.rivals??[];
   }catch{}
   finally{play.disabled=false;}
- }else if(selected==='ghost')opponents=[daily.ghost];
+ }else if(selected==='ghost'){
+  play.disabled=true;
+  try{await refreshClimbs();}finally{play.disabled=false;}
+  opponents=[daily.ghost];
+ }
  else if(selected==='personal')opponents=[personal];
  share.clear();
  el('climbResult').hidden=true;
@@ -179,7 +185,6 @@ function advance(){
   const action=ghost.moves[ghost.index]?.[0]===ghost.state.ticks?ghost.moves[ghost.index++].slice(1):null;
   stepClimb(ghost.state,action);
  }
- if(record&&record.height>knownHeight&&run.standing&&clock-lastSaveAt>12)void saveHeight(false);
 }
 async function saveHeight(manual){
  if(!record){
@@ -202,16 +207,19 @@ async function saveHeight(manual){
   if(manual)message('Best height saved on this device.');
   return;
  }
- saving=true;lastSaveAt=clock;
+ saving=true;
  const name=savePlayerName(pilot.value)||'Jelly';
 
  try{
-  const response=await fetch('/api/jelly',{method:'POST',headers:{'Content-Type':'application/json'},
+  const response=await fetch('/api/jelly',{signal:AbortSignal.timeout(10000),method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({day:daily.day,id:driverId,name,inputs})});
   const result=await response.json();
   if(!response.ok)throw Error(result.error);
   daily=result;
   knownHeight=Math.max(knownHeight,result.distance);
+  rememberBest('pathru',daily.day,driverId,knownHeight);
+  rememberScores(climbBoardUrl,daily);
+  rememberScores('/api/jelly',{scores:daily.scores});
   if(manual)message(result.rank?'Saved '+result.distance+' m · rank #'+result.rank:'Saved '+result.distance+' m');
   if(!board.hidden)drawBoard();
  }catch(error){if(manual)message(error.message||'Could not save height.');}

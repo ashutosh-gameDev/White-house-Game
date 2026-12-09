@@ -1,3 +1,4 @@
+import {cachedScores,readScores,rememberScores,confirmedBest,rememberBest} from '/score-cache.js';
 import {WIDTH,HEIGHT,PICKUP_RADIUS,STEP,TABLE_COUNT,MAX_VERIFY_TICKS,utcDay,dailyTable,shoot,stepTable} from './physics.js';
 import {resultShare} from '/result-share.js';
 import {makeAudio} from '/audio.js';
@@ -120,16 +121,21 @@ el('daily-level').onclick=()=>{
  practiceTable=null;
  reset();
 };
+const scoreUrl='/api/touch-red?driver='+encodeURIComponent(driver);
+let verifiedHits=confirmedBest('touch-red',day,driver,Infinity);
+const pendingHits=new Set();
 async function requestBoard(shot){
- const response=await fetch('/api/touch-red?driver='+encodeURIComponent(driver),shot?{
-  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(shot)
- }:undefined);
+ if(!shot)return readScores(scoreUrl);
+ const response=await fetch(scoreUrl,{
+  signal:AbortSignal.timeout(10000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(shot)
+ });
  const data=await response.json();
  if(!response.ok)throw Error(data.error);
  if(data.day!==day)throw Error('A new UTC table is ready. Reload to play it.');
  return data;
 }
 function drawBoard({scores,rank}){
+ if(rank&&Number.isFinite(scores[rank-1]?.hits))verifiedHits=Math.min(verifiedHits,scores[rank-1].hits);
  el('scores').replaceChildren(...scores.map(({name,hits},index)=>{
   const row=document.createElement('li'),score=document.createElement('strong');
   score.textContent=hits+' white hits';
@@ -143,8 +149,8 @@ function showBoard(finished){
  el('finish').hidden=!finished;
  if(finished)share.setVisible(true);
  el('player-label').hidden=finished;
- el('board-status').textContent='Loading scores…';
- el('scores').replaceChildren();
+ const previous=cachedScores(scoreUrl)?.data;
+ if(previous)drawBoard(previous);
  if(!dialog.open)dialog.showModal();
 }
 async function loadBoard(){
@@ -152,7 +158,7 @@ async function loadBoard(){
  try{
   const data=await requestBoard();
   if(request===boardRequest)drawBoard(data);
- }catch(error){if(request===boardRequest)el('board-status').textContent=error.message;}
+ }catch(error){if(request===boardRequest&&!cachedScores(scoreUrl))el('board-status').textContent=error.message;}
 }
 el('board').onclick=()=>{
  showBoard(false);
@@ -180,17 +186,27 @@ async function endShot(){
   await loadBoard();
   return;
  }
+ const hits=table.hits;
+ el('finish-status').textContent='';
+ if(hits>=verifiedHits||[...pendingHits].some(score=>score<=hits)){
+  await loadBoard();
+  return;
+ }
  const current=revision;
  const request=++boardRequest;
- el('finish-status').textContent='Saving score…';
+ pendingHits.add(hits);
  try{
   const data=await requestBoard({day,id:driver,name:savePlayerName(player.value)||'Player',angle,speed,ticks});
-  if(request===boardRequest)drawBoard(data);
+  verifiedHits=Math.min(verifiedHits,data.hits??hits);
+  rememberBest('touch-red',day,driver,verifiedHits);
+  rememberScores(scoreUrl,data);
+  rememberScores('/api/touch-red',{scores:data.scores});
+  if(request===boardRequest||dialog.open)drawBoard(data);
   if(current===revision)el('finish-status').textContent='Score verified.';
  }catch(error){
   if(current===revision)el('finish-status').textContent='Score not saved. '+error.message;
   if(request===boardRequest)await loadBoard();
- }
+ }finally{pendingHits.delete(hits);}
 }
 function render(){
  ctx.resetTransform();

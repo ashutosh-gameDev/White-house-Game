@@ -20,10 +20,14 @@ if(!cloud&&!process.env.VERCEL){
  try{scores=JSON.parse(await readFile(db,'utf8'));}
  catch(error){if(error.code!=='ENOENT')throw error;}
 }
-const mime={js:'text/javascript',html:'text/html',css:'text/css',ttf:'font/ttf',png:'image/png'};
-const assets=new Map(['/index.html','/style.css','/game.js','/course.js','/vehicle.js','/race.js','/audio.js','/player-name.js','/result-share.js','/countries.js','/rally-dust.ttf','/game-cards.js','/game-cards.css','/logo-mark-wide.png']
+const mime={js:'text/javascript',html:'text/html',css:'text/css',ttf:'font/ttf',png:'image/png',webp:'image/webp',xml:'application/xml',txt:'text/plain'};
+const assets=new Map(['/index.html','/style.css','/game.js','/course.js','/vehicle.js','/race.js','/audio.js','/player-name.js','/score-cache.js','/result-share.js','/countries.js','/rally-dust.ttf','/game-cards.js','/game-cards.css','/logo-mark-wide.png','/favicon.png']
  .map(path=>[path,'public'+path]));
 assets.set('/','public/index.html');
+assets.set('/daily-rally','public/daily-rally.html');
+assets.set('/daily-rally/','public/daily-rally.html');
+for(const name of ['robots.txt','sitemap.xml'])assets.set('/'+name,'public/'+name);
+for(const game of ['daily-rally','space-glider','spiral-rail','pathru','touch-red'])assets.set('/screenshots/'+game+'.webp','public/screenshots/'+game+'.webp');
 assets.set('/space-glider','public/space-glider/index.html');
 assets.set('/spiral-rail','public/spiral-rail/index.html');
 assets.set('/jelly-hop','public/jelly-hop/index.html');
@@ -33,9 +37,10 @@ assets.set('/touch-red','public/elastic-aim/index.html');
 assets.set('/elastic-aim/','public/elastic-aim/index.html');
 for(const file of ['index.html','game.css','game.js','physics.js'])assets.set('/elastic-aim/'+file,'public/elastic-aim/'+file);
 assets.set('/pathru/','public/jelly-hop/index.html');
-assets.set('/games','public/games/index.html');
-assets.set('/games/','public/games/index.html');
-for(const file of ['index.html','hub.css','hub.js'])assets.set('/games/'+file,'public/games/'+file);
+assets.set('/games','public/index.html');
+assets.set('/games/','public/index.html');
+assets.set('/games/index.html','public/index.html');
+for(const file of ['hub.css','hub.js'])assets.set('/games/'+file,'public/games/'+file);
 assets.set('/jelly-hop/','public/jelly-hop/index.html');
 for(const file of ['index.html','game.css','game.js','climb.js'])assets.set('/jelly-hop/'+file,'public/jelly-hop/'+file);
 assets.set('/spiral-rail/','public/spiral-rail/index.html');

@@ -4,6 +4,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/daily-rally",
+      "destination": "/daily-rally.html"
+    },
+    {
       "source": "/space-glider",
       "destination": "/space-glider/index.html"
     },
@@ -21,7 +25,7 @@
     },
     {
       "source": "/games",
-      "destination": "/games/index.html"
+      "destination": "/index.html"
     },
     {
       "source": "/elastic-aim",

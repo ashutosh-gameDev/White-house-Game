@@ -26,7 +26,13 @@ export function createVehicle(course){
   world.createCollider(RAPIER.ColliderDesc.cuboid(5.04,.135,deck.length*.5+.09).setFriction(.91).setCollisionGroups(TERRAIN),plank);
   return {deck,plank,offset:0,speed:0};
  });
- if(course.bridge){
+ if(course.freeform){
+  for(const deck of course.bridgePlanks)for(const side of [-1,1]){
+   world.createCollider(RAPIER.ColliderDesc.cuboid(.15,.51,deck.length*.5+.08)
+    .setTranslation(deck.x+side*deck.nx*5.06,deck.y+.53,deck.z+side*deck.nz*5.06)
+    .setRotation({x:0,y:deck.qy,z:0,w:deck.qw}).setCollisionGroups(OBSTACLE));
+  }
+ }else if(course.bridge){
   const [a,b]=course.gap;
   for(let z=a-2;z<=b;z+=2){
    const x=course.at(z).x,next=course.at(z+2).x,dx=next-x,length=Math.sqrt(dx*dx+4);

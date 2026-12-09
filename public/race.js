@@ -84,6 +84,12 @@ export function step(car,mask,course){
  }
  // Progress follows the course along z. A shortcut can rejoin after a missed sample.
  const {checkpoints}=course;
+ if(course.freeform){
+  const checkpoint=checkpoints[car.checkpoint+1];
+  if(checkpoint&&Math.abs(checkpoint.y-next.y)<9&&Math.hypot(checkpoint.x-next.x,checkpoint.z-next.z)<13)car.checkpoint++;
+  if(entersFinishGate(course,p,next))car.done=true;
+  return;
+ }
  if(checkpoints[car.checkpoint+1]?.z<=next.z){
   if(course.heightAt(next.x,next.z)>0){
    while(checkpoints[car.checkpoint+1]?.z<=next.z)car.checkpoint++;
@@ -96,6 +102,30 @@ export function step(car,mask,course){
  else car.missedCheckpoint=true;
 }
 export function entersFinishGate(course,previous,next){
+ if(course.freeform){
+  const gate=course.frame(course.event.length);
+  const depth=p=>(p.z-gate.z)*gate.nx-(p.x-gate.x)*gate.nz;
+  const side=p=>(p.x-gate.x)*gate.nx+(p.z-gate.z)*gate.nz;
+  const half=FINISH_GATE.postOffset-FINISH_GATE.postWidth/2;
+  let entry=0,exit=1;
+  // Clip the car's movement against the finish volume in gate coordinates.
+  for(const [start,end,min,max] of [
+   [depth(previous),depth(next),-1.25,1.25],
+   [side(previous),side(next),-half,half],
+   [previous.y-gate.y,next.y-gate.y,-.5,4.5]
+  ]){
+   const delta=end-start;
+   if(delta===0){
+    if(start<min||start>max)return false;
+    continue;
+   }
+   const a=(min-start)/delta,b=(max-start)/delta;
+   entry=Math.max(entry,Math.min(a,b));
+   exit=Math.min(exit,Math.max(a,b));
+   if(entry>exit)return false;
+  }
+  return true;
+ }
  const line=course.event.length;
  const start=line+FINISH_GATE.crossingOffset,end=start+3.5;
  const dz=next.z-previous.z;

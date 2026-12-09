@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {DAY,DT,inputCodes,FINISH_GATE,makeCourse,mulberry32,palettes,regions} from './course.js';
 import {ready,clock,makeCar,step} from './race.js';
 import {wheels} from './vehicle.js';
+import {cachedScores,readScores,rememberScores,confirmedBest,rememberBest} from '/score-cache.js';
 import {resultShare} from '/result-share.js';
 import {makeAudio} from './audio.js';
 import {countries,normalizeCountry,drawFlag} from './countries.js';
@@ -55,11 +56,15 @@ const eventSuffix=regionQuery.has('region')?'?'+new URLSearchParams({region:regi
 const practiceDate=regionQuery.get('practice');
 const eventQuery=new URLSearchParams(eventSuffix);
 if(practiceDate!==null){
- for(const key of ['practice','terrain','curves','light','season','weather','obstacles','draft','rank']){
+ for(const key of ['practice','terrain','curves','light','season','weather','obstacles','layout','mapSize','water','climb','roughness','houses','draft','rank']){
   if(regionQuery.has(key))eventQuery.set(key,regionQuery.get(key));
  }
 }
+const eventUrl='/api/event'+(eventQuery.size?'?'+eventQuery:'');
 const fetchEvent=async()=>{
+ if(practiceDate===null){
+  try{return await readScores(eventUrl);}catch(error){const cached=cachedScores(eventUrl);if(cached)return cached.data;throw error;}
+ }
  const response=await fetch('/api/event?'+eventQuery);
  if(!response.ok)throw Error('Could not load the daily event.');
  return response.json();
@@ -81,6 +86,8 @@ async function boot(){
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(driverId));
  driverKey=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
  displayScores(data.scores);
+ let postedBest=Math.min(confirmedBest('rally'+eventSuffix,data.event.day,driverId,Infinity),data.scores.find(score=>score.driverKey===driverKey)?.ms??Infinity);
+ const pendingTimes=new Set();
  if(data.practice){
   for(const id of ['boardToggle','resultBoard','pauseBoard','ghostSelect'])el(id).hidden=true;
   document.querySelector('label[for="ghostSelect"]').hidden=true;
@@ -273,7 +280,7 @@ async function boot(){
   `
  });
  const water=new THREE.Mesh(new THREE.PlaneGeometry(1400,1600),waterMaterial);
- water.rotation.x=-Math.PI/2;water.position.set(0,0,course.event.length/2);scene.add(water);
+ water.rotation.x=-Math.PI/2;water.position.set(0,0,course.freeform?0:course.event.length/2);scene.add(water);
  const tint={
   meadow:new THREE.Color(palette.meadow),rock:new THREE.Color(palette.rock),
   road:new THREE.Color(palette.road),shore:new THREE.Color(palette.shore)
@@ -285,7 +292,7 @@ async function boot(){
   const high=Math.max(y0,y1,y2),low=Math.min(y0,y1,y2);
   if(high<-.12)continue;
   const x=(vertices[a]+vertices[b]+vertices[c])/3,z=(vertices[a+2]+vertices[b+2]+vertices[c+2])/3;
-  const distance=Math.abs(x-course.at(z).x);
+  const distance=course.freeform?course.nearest(x,z).distance:Math.abs(x-course.at(z).x);
   const shortcut=course.shortcutAt(z);
   const sideRoad=shortcut&&shortcut.strength>.2&&Math.abs(x-shortcut.x)<3.15;
   const deck=course.bridge&&z>course.gap[0]&&z<course.gap[1]&&distance<5.8&&low>0;
@@ -326,7 +333,7 @@ async function boot(){
    frostMix.setRGB(originalTerrainColors[i],originalTerrainColors[i+1],originalTerrainColors[i+2]);
    if(activeWeather==='snow'){
     const z=terrainP[i+2],x=terrainP[i],y=terrainP[i+1];
-    const road=Math.abs(x-course.at(z).x)<5.25;
+    const road=(course.freeform?course.nearest(x,z).distance:Math.abs(x-course.at(z).x))<5.25;
     frostMix.lerp(frost,y<1?.19:road?.36:.81);
    }else if(activeWeather==='rain'){
     frostMix.multiplyScalar(.72);
@@ -377,7 +384,7 @@ async function boot(){
  }
  const coloredPlaster=[0xe6b28a,0x91b8a2,0xd6c1de,0xe5ce88,0x91b7d1].map(hex=>standard(hex));
  const trimConcrete=standard(0xcfb193);
- if(region){
+ if(region||course.dynamic){
   const sceneryRng=mulberry32(data.event.seed^0x2026d381);
   const grassMat=standard(data.event.region==='thar'?0xa28e45:0x748650,{roughness:1});
   const grass=new THREE.InstancedMesh(new THREE.ConeGeometry(.15,.75,3),grassMat,420);
@@ -385,15 +392,37 @@ async function boot(){
   let count=0;
   for(let i=0;i<620&&count<grass.count;i++){
    const z=sceneryRng()*course.event.length;
-   const side=sceneryRng()>.5?1:-1,dist=6.5+sceneryRng()*35,x=course.at(z).x+side*dist;
-   const shortcut=course.shortcutAt(z),y=course.heightAt(x,z);
+   const side=sceneryRng()>.5?1:-1,dist=6.5+sceneryRng()*35;
+   const p=course.freeform?course.frame(z):{x:course.at(z).x,z,nx:1,nz:0};
+   const x=p.x+side*dist,worldZ=p.z+side*dist*p.nz;
+   if(course.freeform&&course.nearest(x,worldZ).distance<6)continue;
+   const shortcut=course.shortcutAt(z),y=course.heightAt(x,worldZ);
    if(y<.55||shortcut&&Math.abs(x-shortcut.x)<4)continue;
    const scale=.36+sceneryRng()*.79;
-   tuft.position.set(x,y+scale*.31,z);
+   tuft.position.set(x,y+scale*.31,worldZ);
    tuft.scale.set(scale,scale,scale);tuft.rotation.set(.13,sceneryRng()*6.3,.14);
    tuft.updateMatrix();grass.setMatrixAt(count++,tuft.matrix);
   }
   grass.count=count;grass.instanceMatrix.needsUpdate=true;scene.add(grass);
+  if(course.dynamic){
+   const flowerColors=[0xe5ad40,0xe0a66b,0xe3d284];
+   for(const color of flowerColors){
+    const flowers=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.22,0),standard(color),100);
+    let placed=0;
+    for(let sample=0;sample<220&&placed<flowers.count;sample++){
+     const z=sceneryRng()*course.event.length;
+     const p=course.freeform?course.frame(z):{x:course.at(z).x,z,nx:1,nz:0};
+     const offset=(sceneryRng()<.5?-1:1)*(9+sceneryRng()*24);
+     const x=p.x+p.nx*offset,worldZ=p.z+p.nz*offset;
+     if(course.freeform&&course.nearest(x,worldZ).distance<6)continue;
+     const y=course.heightAt(x,worldZ);
+     if(y<.5)continue;
+     tuft.position.set(x,y+.22,worldZ);tuft.scale.set(1,.8,1);tuft.updateMatrix();
+     flowers.setMatrixAt(placed++,tuft.matrix);
+    }
+    flowers.count=placed;scene.add(flowers);
+   }
+  }
   const stoneMat=standard(0x9a8a74);
   for(const b of course.buildings){
    const fenceX=b.x+b.side*(b.w*.5+1.2);
@@ -417,6 +446,7 @@ async function boot(){
  const milestoneMaterial=standard(0xffffff,{map:milestoneTexture});
  const fieldColors=[0x667d36,0x889448,0xa0a25c].map(hex=>standard(hex,{side:THREE.DoubleSide}));
  for(const b of course.buildings){
+  if(course.freeform)continue;
   const z=b.z-6,x=course.at(z).x+b.side*7.8,y=course.heightAt(x,z);
   if(y>.8){
    makeBox(scene,cream,x,y+.4,z,.57,.85,.37);
@@ -436,9 +466,10 @@ async function boot(){
  }
  for(const b of course.buildings){
   const {x,y,z,w,d,h,side,tone}=b;
-  makeBox(scene,timber,x,y-.37,z,w+.24,.53,d+.24);
-  if(region){
-   const facade=coloredPlaster[(tone+Math.round(z/9))%coloredPlaster.length];
+  if(course.freeform)makeBox(scene,trimConcrete,x,y-.16,z,w+.42,.65,d+.42);
+  else makeBox(scene,timber,x,y-.37,z,w+.24,.53,d+.24);
+  if(region||course.freeform){
+   const facade=coloredPlaster[course.freeform?tone:(tone+Math.round(z/9))%coloredPlaster.length];
    makeBox(scene,facade,x,y+h*.5,z,w,h+.36,d);
    makeBox(scene,trimConcrete,x,y+h*.50,z,w+.13,.16,d+.13);
    makeBox(scene,trimConcrete,x,y+h+.14,z,w+.37,.22,d+.37);
@@ -471,7 +502,7 @@ async function boot(){
   makeBox(scene,timber,x+side*w*.23,y+h*1.43,z+d*.17,.46,.90,.46);
  }
  const bridgeVisuals=[];
- if(region){
+ if((region||course.dynamic)&&!course.freeform){
   const arrowCanvas=document.createElement('canvas');arrowCanvas.width=64;arrowCanvas.height=64;
   const arrow=arrowCanvas.getContext('2d');arrow.fillStyle='#efe1b6';arrow.fillRect(0,0,64,64);
   arrow.strokeStyle='#a95533';arrow.lineWidth=10;arrow.lineCap='square';arrow.beginPath();
@@ -509,7 +540,8 @@ async function boot(){
     makeBox(scene,shortcutPole,x,y+.046,z,.67,.04,.33);
    }
   }
-  if(course.bridge){
+ }
+ if(course.bridge){
    const concrete=standard(0x626778),rails=standard(0x827158),beam=standard(0x705039);
    const timberDeck=[0xac774a,0x9b6945,0xbb8653,0xa47755].map(hex=>standard(hex));
    const fastener=standard(0x4a4541);
@@ -521,10 +553,14 @@ async function boot(){
      makeBox(group,timberDeck[(index+slat)%timberDeck.length],0,0,along,10.1,.27,deck.length/4-.024);
     }
     for(const side of [-1,1])makeBox(group,fastener,side*4.72,.149,0,.07,.035,deck.length-.06);
+    if(course.freeform)for(const side of [-1,1]){
+     makeBox(group,rails,side*5.05,.64,0,.16,1,.16);
+     makeBox(group,beam,side*5.05,1.1,0,.13,.13,deck.length+.12);
+    }
     bridgeVisuals.push(group);scene.add(group);
    }
    const [A,B]=course.gap;
-   for(let z=A-2;z<=B+2;z+=2){
+   for(let z=A-2;!course.freeform&&z<=B+2;z+=2){
     const x=course.at(z).x,y=course.roadHeight(z);
     for(const side of [-1,1]){
      makeBox(scene,concrete,x+side*5.05,y-.11,z,.34,.46,2.15);
@@ -538,9 +574,20 @@ async function boot(){
      makeBox(scene,concrete,x-3,y*.5,z,.91,y+.45,.72);
     }
    }
-  }
  }
  for(const z of [0,course.event.length]){
+  if(course.freeform){
+   const point=course.frame(z),gate=new THREE.Group();
+   gate.position.set(point.x,point.y,point.z);gate.rotation.y=point.yaw;scene.add(gate);
+   for(const side of [-1,1])makeBox(gate,timber,side*FINISH_GATE.postOffset,2,0,FINISH_GATE.postWidth,4,FINISH_GATE.postWidth);
+   makeBox(gate,z?cream:gold,0,4,0,11.2,.48,.45);
+   for(let i=0;i<20;i++){
+    const x=(i%10-4.5)*.95,along=Math.floor(i/10)*.65-.25;
+    const y=course.heightAt(point.x+x*point.nx-along*point.nz,point.z+x*point.nz+along*point.nx);
+    makeBox(gate,(i+Math.floor(i/10))%2?black:cream,x,y-point.y+.06,along,.94,.04,.63);
+   }
+   continue;
+  }
   const center=course.at(z).x,y=course.roadHeight(z);
   for(const side of [-1,1])makeBox(scene,timber,center+side*FINISH_GATE.postOffset,y+2,z,FINISH_GATE.postWidth,4,FINISH_GATE.postWidth);
   makeBox(scene,z?cream:gold,center,y+4,z,11.2,.48,.45);
@@ -730,7 +777,8 @@ async function boot(){
  const sparks=[], effectRand=mulberry32(data.event.seed^0x5962fac2);
  const colors=[0xffd470,0xff7239,0x4cffe1,0xfff3c7].map(hex=>new THREE.Color(hex));
  function burst(){
-  const z=course.event.length,y=course.roadHeight(z),x=course.at(z).x;
+  const finish=course.at(course.event.length);
+  const {x,y}=finish,z=course.freeform?finish.z:course.event.length;
   sparks.length=0;
   for(let i=0;i<particleCount;i++){
    sparks.push({x:x+(i%2?5.15:-5.15),y:y+1.4,z,vx:(effectRand()-.5)*20,vy:6+effectRand()*16,vz:(effectRand()-.5)*15,life:1.5+effectRand()*1.2});
@@ -970,7 +1018,6 @@ async function boot(){
    let rivals=[];
    pendingStart=true;
    el('start').disabled=true;
-   showRivalStatus('Loading recorded runs…');
    let unavailable=false;
    try{rivals=await loadRivals();}
    catch{rivalRequest=null;unavailable=true;}
@@ -1066,11 +1113,11 @@ async function boot(){
   if(!replays.some(replay=>replay.repeat))resetGhost();
   if(!maxTime){burst();audio.finish();}
   el('resultStatus').dataset.state='pending';
-  el('resultStatus').textContent=maxTime?'Start another run to set a time.':data.practice?'Practice complete.':'Verifying replay…';
+  el('resultStatus').textContent=maxTime?'Start another run to set a time.':data.practice?'Practice complete.':'';
   setTimeout(()=>{
    if(serial!==current)return;
    el('announce').textContent='';el('results').hidden=false;
-   if(el('resultStatus').dataset.state==='verified')toggleBoard(true);
+   if(!data.practice&&!maxTime)toggleBoard(true);
    el('retry').focus();
   },maxTime?450:1450);
   if(recording)window.dispatchEvent(new CustomEvent('rally:replay-finished',{detail:{ms,finished:!maxTime}}));
@@ -1083,10 +1130,18 @@ async function boot(){
    try{localStorage.setItem(ghostKey,JSON.stringify(personal));}catch{}
    ghostChoices();
   }
+  if(ms>=postedBest||[...pendingTimes].some(time=>time<=ms)){
+   if(Number.isFinite(postedBest))el('resultStatus').textContent='Daily best '+pretty(postedBest);
+   return;
+  }
+  pendingTimes.add(ms);
   try{
-   const response=await fetch('/api/result'+eventSuffix,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({day:data.event.day,id:driverId,name,country:runCountry,car:runCar,inputs:encoded})});
+   const response=await fetch('/api/result'+eventSuffix,{signal:AbortSignal.timeout(10000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({day:data.event.day,id:driverId,name,country:runCountry,car:runCar,inputs:encoded})});
    const result=await response.json();
    if(!response.ok)throw Error(result.error);
+   postedBest=Math.min(postedBest,result.ms);
+   rememberBest('rally'+eventSuffix,data.event.day,driverId,postedBest);
+   rememberScores(eventUrl,{...data,scores:result.scores,ghost:result.ghost});
    if(validGhost(result.ghost))leader=result.ghost;
    displayScores(result.scores);ghostChoices();
    if(current!==serial)return;
@@ -1096,7 +1151,7 @@ async function boot(){
    el('resultStatus').textContent=(best?'Personal best · ':'')+(result.rank?'Daily best rank #'+result.rank:'Outside today’s top 50');
   }catch(error){
    if(current===serial){el('resultStatus').dataset.state='error';el('resultStatus').textContent=(best?'Personal best saved on this device. ':'')+error.message;}
-  }
+  }finally{pendingTimes.delete(ms);}
  }
  function tireEffects(){
   if(car.reset||car.speed<2.25||!car.grounded){lastTrack=[null,null];return;}
@@ -1249,6 +1304,10 @@ async function boot(){
   if(mode==='preview'){
    if(now<previewClose){
     camera.position.set(p.x+8,p.y+5.1,p.z+9);camera.lookAt(p.x,p.y+.35,p.z);
+   }else if(course.freeform){
+    const overviewScale=course.event.length/320;
+    camera.position.set(Math.cos(orbit*.18)*102*overviewScale,104*overviewScale,Math.sin(orbit*.18)*102*overviewScale);
+    camera.lookAt(0,13,0);
    }else{
     const z=course.event.length*(.10+.80*((orbit*.057)%1)),center=course.at(z);
     camera.position.set(center.x+52+Math.cos(orbit*.15)*16,center.y+82,z-64);
@@ -1300,8 +1359,8 @@ async function boot(){
    }
    if(podium&&mode==='finished'){
     const z=course.event.length,finishPoint=course.at(z);
-    desired.set(finishPoint.x+22,course.roadHeight(z)+49,z-35);
-    look.set(finishPoint.x,course.roadHeight(z),z-12);
+    desired.set(finishPoint.x+22,course.roadHeight(z)+49,finishPoint.z-35);
+    look.set(finishPoint.x,course.roadHeight(z),finishPoint.z-12);
    }
    spring(camera.position,camVelocity,desired,podium&&mode==='finished'?2.4:6.6,dt);spring(camTarget,lookVelocity,look,7.2,dt);camera.lookAt(camTarget);
    const fov=52+Math.min(14,car.speed*.39);

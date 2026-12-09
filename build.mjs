@@ -1,6 +1,7 @@
 import {cp,mkdir,copyFile,readdir,readFile,writeFile} from 'node:fs/promises';
 
 await cp('public','dist',{recursive:true});
+await copyFile('public/index.html','dist/games/index.html');
 await mkdir('dist/vendor',{recursive:true});
 for(const [source,name] of [
  ['three/build/three.module.js','three.module.js'],
