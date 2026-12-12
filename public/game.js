@@ -370,13 +370,16 @@ async function boot(){
  const canopy=new THREE.IcosahedronGeometry(1,0), pine=new THREE.ConeGeometry(1,2.65,6), stone=new THREE.IcosahedronGeometry(1,0);
  const propsColors=palette.trees.map(hex=>standard(hex,{flatShading:true}));
  const rockMat=standard(palette.rock,{flatShading:true});
+ const swayTrees=[];
  for(const prop of course.props){
   const {x,y,z,scale,tone,tree}=prop;
   if(tree){
-   const stem=new THREE.Mesh(trunk,timber);stem.position.set(x,y+scale*.57,z);stem.scale.setScalar(scale);stem.castShadow=true;scene.add(stem);
+   const pivot=new THREE.Group();pivot.position.set(x,y,z);scene.add(pivot);
+   const stem=new THREE.Mesh(trunk,timber);stem.position.y=scale*.57;stem.scale.setScalar(scale);stem.castShadow=true;pivot.add(stem);
    const crown=new THREE.Mesh(data.event.region==='himachal'||tone===2?pine:canopy,propsColors[tone]);
-   crown.position.set(x,y+scale*1.62,z);crown.scale.set(scale,scale*1.04,scale);crown.rotation.y=prop.x;
-   crown.castShadow=true;scene.add(crown);
+   crown.position.y=scale*1.62;crown.scale.set(scale,scale*1.04,scale);crown.rotation.y=prop.x;
+   crown.castShadow=true;pivot.add(crown);
+   swayTrees.push({prop,pivot,age:2,hit:false,leanX:0,leanZ:0});
   }else{
    const mesh=new THREE.Mesh(stone,rockMat);mesh.position.set(x,y+scale*.43,z);mesh.scale.set(scale*.8,scale*.63,scale*.68);
    mesh.rotation.y=prop.z;mesh.castShadow=true;scene.add(mesh);
@@ -640,6 +643,25 @@ async function boot(){
    makeBox(scene,timber,x,y+.75,z,.14,1.5,.14);
    const marker=makeBox(scene,gold,x,y+1.5,z,.75,.43,.13);
    marker.rotation.y=p.yaw;
+  }
+ }
+ for(const distance of course.jumpRamps??[]){
+  for(const offset of [-5,-2]){
+   const p=course.frame(distance+offset);
+   for(const side of [-1,1]){
+    const x=p.x+p.nx*side*2,z=p.z+p.nz*side*2,y=course.heightAt(x,z);
+    const stripe=makeBox(scene,gold,x,y+.035,z,1.6,.05,.26);
+    stripe.rotation.y=p.yaw+side*.45;
+   }
+  }
+ }
+ if(course.ford!=null){
+  const stake=standard(0x73d8e2);
+  for(const distance of [course.ford-8,course.ford+8])for(const side of [-1,1]){
+   const p=course.frame(distance),x=p.x+p.nx*side*5.7,z=p.z+p.nz*side*5.7;
+   const y=course.heightAt(x,z);
+   makeBox(scene,timber,x,y+.58,z,.12,1.16,.12);
+   makeBox(scene,stake,x,y+1.19,z,.28,.25,.25);
   }
  }
  const overviewGeo=new THREE.BufferGeometry().setFromPoints(course.route.map(p=>new THREE.Vector3(p.x,p.y+1.8,p.z)));
@@ -961,7 +983,7 @@ async function boot(){
  bindPlayerName(el('name'),'Rookie');
  el('date').textContent=(data.practice?'PRACTICE · ':data.preview?'TEST STAGE · ':'')+new Date(data.event.day*DAY).toISOString().slice(0,10)+' UTC';
  el('title').textContent=data.event.name;
- el('description').textContent=(course.event.length/1000).toFixed(2)+' km · '+(region?.features??'Point-to-point rally');
+ el('description').textContent=((course.routeLength??course.event.length)/1000).toFixed(2)+' km · '+(region?.features??'Point-to-point rally');
  el('start').disabled=false;
  const camVelocity=new THREE.Vector3(), camTarget=new THREE.Vector3(),lookVelocity=new THREE.Vector3();
  const desired=new THREE.Vector3(),look=new THREE.Vector3(),delta=new THREE.Vector3();
@@ -1076,7 +1098,7 @@ async function boot(){
  function back(){
   toggleBoard(false);
   serial++;mode='preview';el('pausePanel').hidden=true;el('pauseRace').hidden=true;el('menu').hidden=false;el('results').hidden=true;el('hud').hidden=true;el('touch').hidden=true;el('back').hidden=true;el('restart').hidden=true;
-  el('announce').textContent='';el('start').textContent='Play';el('description').textContent=(course.event.length/1000).toFixed(2)+' km · '+(region?.features??'Point-to-point rally');
+  el('announce').textContent='';el('start').textContent='Play';el('description').textContent=((course.routeLength??course.event.length)/1000).toFixed(2)+' km · '+(region?.features??'Point-to-point rally');
   car?.sim.dispose();car=null;resetGhost();clearControls();
  }
  function pause(){
@@ -1312,11 +1334,35 @@ async function boot(){
   }
   overview.visible=mode==='preview';
   const p=model.root.position;
+  for(const tree of swayTrees){
+   const dx=tree.prop.x-p.x,dz=tree.prop.z-p.z;
+   const distance=Math.hypot(dx,dz);
+   let hit=false;
+   if(mode==='racing'&&distance<3.5){
+    const collider=car.sim.treeColliders.get(tree.prop);
+    for(let i=0;i<car.sim.body.numColliders();i++){
+     car.sim.world.contactPair(car.sim.body.collider(i),collider,manifold=>{
+      if(manifold.numContacts()>0)hit=true;
+     });
+    }
+   }
+   if(hit&&!tree.hit&&car.speed>1.5&&distance>.01){
+    const bend=Math.min(.38,.09+car.speed*.018)/distance;
+    tree.leanX=dz*bend;tree.leanZ=-dx*bend;tree.age=0;
+   }
+   tree.hit=hit;
+   tree.age+=dt;
+   if(tree.age<2||tree.pivot.rotation.x!==0||tree.pivot.rotation.z!==0){
+    const oscillation=tree.age<2?Math.exp(-tree.age*3.5)*Math.sin(tree.age*13):0;
+    tree.pivot.rotation.x=tree.leanX*oscillation;
+    tree.pivot.rotation.z=tree.leanZ*oscillation;
+   }
+  }
   if(mode==='preview'){
    if(now<previewClose){
     camera.position.set(p.x+8,p.y+5.1,p.z+9);camera.lookAt(p.x,p.y+.35,p.z);
    }else if(course.freeform){
-    const overviewScale=course.event.length/320;
+    const overviewScale=(course.landscapeSize??course.event.length)/320;
     camera.position.set(Math.cos(orbit*.18)*102*overviewScale,104*overviewScale,Math.sin(orbit*.18)*102*overviewScale);
     camera.lookAt(0,13,0);
    }else{
@@ -1377,10 +1423,10 @@ async function boot(){
    const fov=52+Math.min(14,car.speed*.39);
    camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*4.8));
    el('timer').textContent=pretty(clock(inputs.length));
-   const progress=car.done?100:Math.min(99,Math.round((car.checkpoint+1)/course.checkpoints.length*100));
+   const progress=car.done?100:Math.min(99,Math.round((course.freeform?car.routeProgress:(car.checkpoint+1)/course.checkpoints.length)*100));
    el('raceProgress').value=progress;
-   el('progress').textContent=car.missedCheckpoint?(course.routeCheck?'Pass the gold markers before finishing':'Missed checkpoint · turn back'):progress+'% complete';
-   el('speed').textContent=Math.round(car.speed*3.6);el('surface').textContent=now<rampNoticeUntil?'RAMP BOOST':car.grounded?'km/h':'AIRBORNE';
+   el('progress').textContent=(course.routeCheck&&!car.routeChecked&&progress>=90)?'Visit the middle of the stage before finishing':car.missedCheckpoint?'Missed checkpoint · turn back':progress+'% complete';
+   el('speed').textContent=Math.round(car.speed*3.6);el('surface').textContent=now<rampNoticeUntil?'RAMP BOOST':car.shallow?'SHALLOW WATER':car.grounded?'km/h':'AIRBORNE';
    el('drift').textContent=car.drift?'DRIFTING':'GRIP';el('drift').classList.toggle('sliding',car.drift);
   }
   if(recording){

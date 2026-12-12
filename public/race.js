@@ -24,13 +24,14 @@ export function snapshot(car){
 export function makeCar(course){
  const sim=createVehicle(course);
  place(sim,course.spawn);
- return {sim,pose:snapshot({sim}),ticks:0,done:false,routeChecked:false,steer:0,angle:0,checkpoint:-1,
+ return {sim,pose:snapshot({sim}),ticks:0,done:false,routeChecked:false,routeProgress:0,steer:0,angle:0,checkpoint:-1,
   jumpHeld:false,launchUsed:false,airTicks:0,landingTicks:0,drift:false,grounded:false,speed:0,forward:0,reset:false};
 }
 function recover(car,course){
  place(car.sim,course.spawn);
  car.checkpoint=-1;
  car.routeChecked=false;
+ car.routeProgress=0;
  car.reset=true;car.steer=0;car.angle=0;car.launchUsed=false;car.airTicks=0;car.landingTicks=0;
 }
 export function step(car,mask,course){
@@ -69,27 +70,44 @@ export function step(car,mask,course){
  const onPoweredRamp=course.boostRamps.some(z=>p.z<z&&zNext>=z&&Math.abs(p.x-course.at(z).x)<=3.55);
  const rampBoost=onPoweredRamp&&grounded&&forward>10.5;
  const roadRamp=course.rampCenters.some(z=>p.z<z&&zNext>=z&&(!course.region||Math.abs(p.x-course.at(z).x)<5.4));
- const ramp=(shortcutRamp||roadRamp)&&forward>13&&grounded;
+ const terrain=course.ford!=null?course.heightAt(p.x,p.z):0;
+ const shallow=terrain<0&&terrain>=-.75&&p.y<1.4;
+ const jumpRamp=grounded&&forward>10&&course.jumpRamps?.some(distance=>{
+  const lip=course.frame(distance);
+  const x=p.x-lip.x,z=p.z-lip.z;
+  const before=z*lip.nx-x*lip.nz;
+  const ahead=(v.z*lip.nx-v.x*lip.nz)*DT;
+  return before<0&&before+ahead>=0&&Math.abs(x*lip.nx+z*lip.nz)<4.5;
+ });
+ const ramp=jumpRamp||((shortcutRamp||roadRamp)&&forward>13&&grounded);
  const launch=waterLaunch?6.35:rampBoost?6.45:grounded&&jump&&!car.jumpHeld?4.8:ramp?3.65:0;
  const corner=Math.abs(car.steer)*clamp((speed-8)/12,0,1);
  const limit=33-corner*(drift?7:13);
  const throttleForce=3400*clamp((limit-forward)/7,0,1)*(1-corner*.27);
- const force=reverse?(forward>-7?-1850:0):gas&&!brake?throttleForce:0;
- updateVehicle(car.sim,{angle:car.angle,force,brake:brake&&!reverse?34:drift?5:grounded&&forward>limit+1?Math.min(14,(forward-limit)*2):0,drift,landing:contactGrip,landingSlide:contactGrip>0&&Math.abs(lateral)>1.85,grounded:grounded&&!launch,launch,boost:rampBoost?Math.min(6.5,Math.max(1.75,36-forward)):0});
+ const force=reverse?(forward>-7?-1850:0):gas&&!brake?throttleForce*(shallow?.62:1):0;
+ updateVehicle(car.sim,{angle:car.angle,force,brake:brake&&!reverse?34:shallow&&forward>8?Math.min(28,(forward-8)*2.8):drift?5:grounded&&forward>limit+1?Math.min(14,(forward-limit)*2):0,drift,landing:contactGrip,landingSlide:contactGrip>0&&Math.abs(lateral)>1.85,grounded:grounded&&!launch,launch,boost:rampBoost?Math.min(6.5,Math.max(1.75,36-forward)):0});
  car.jumpHeld=jump;car.ticks++;car.pose=snapshot(car);
  const next=car.pose.p;
- car.grounded=grounded;car.rampBoost=rampBoost;car.drift=drift||landingSlide;car.slip=Math.abs(lateral);
+ car.shallow=shallow;car.grounded=grounded;car.rampBoost=rampBoost;car.drift=drift||landingSlide;car.slip=Math.abs(lateral);
  car.speed=speed;car.forward=forward;car.reset=false;car.missedCheckpoint=false;
- if(next.y<.26&&course.heightAt(next.x,next.z)<0){
+ if(next.y<.26&&course.heightAt(next.x,next.z)<(course.ford!=null?-.75:0)){
   recover(car,course);car.pose=snapshot(car);return;
  }
  // Progress follows the course along z. A shortcut can rejoin after a missed sample.
  const {checkpoints}=course;
  if(course.freeform){
-  const checkpoint=checkpoints[car.checkpoint+1];
-  if(checkpoint&&Math.abs(checkpoint.y-next.y)<9&&Math.hypot(checkpoint.x-next.x,checkpoint.z-next.z)<13)car.checkpoint++;
+  const route=course.nearest(next.x,next.z);
+  if(route.distance<30&&Math.abs(route.point.y-next.y)<10){
+   car.routeProgress=Math.max(car.routeProgress,clamp(route.along/course.event.length,0,1));
+  }
   const check=course.routeCheck;
-  if(check&&Math.hypot(check.x-next.x,check.z-next.z)<14&&Math.abs(check.y-next.y)<7)car.routeChecked=true;
+  if(check&&!car.routeChecked){
+   const nearMarkers=Math.hypot(check.x-next.x,check.z-next.z)<24&&Math.abs(check.y-next.y)<9;
+   const middle=route.along/course.event.length;
+   const start=course.route[0],finish=course.route.at(-1);
+   const awayFromGates=Math.min(Math.hypot(next.x-start.x,next.z-start.z),Math.hypot(next.x-finish.x,next.z-finish.z))>32;
+   if(nearMarkers||(middle>=.34&&middle<=.71&&route.distance<17&&awayFromGates&&Math.abs(route.point.y-next.y)<9))car.routeChecked=true;
+  }
   if(entersFinishGate(course,p,next)){
    if(!check||car.routeChecked)car.done=true;
    else car.missedCheckpoint=true;
@@ -116,7 +134,7 @@ export function entersFinishGate(course,previous,next){
   let entry=0,exit=1;
   // Clip the car's movement against the finish volume in gate coordinates.
   for(const [start,end,min,max] of [
-   [depth(previous),depth(next),-1.25,1.25],
+   [depth(previous),depth(next),-2.25,2.25],
    [side(previous),side(next),-half,half],
    [previous.y-gate.y,next.y-gate.y,-.5,4.5]
   ]){

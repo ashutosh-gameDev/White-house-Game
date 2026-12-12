@@ -1,6 +1,8 @@
 export const DAY=86400000;
 export const DT=1/60;
 const DYNAMIC_STAGE_DAY=20797; // 2026-12-10 UTC
+const TERRAIN_UPDATE_DAY=20800; // 2026-12-13 UTC
+const mapLengths={compact:320,large:560,rally:800,expedition:1200};
 export const FINISH_GATE={postOffset:5.45,postWidth:.32,crossingOffset:.15};
 export const inputCodes='0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_';
 export function mulberry32(seed){
@@ -21,7 +23,7 @@ export function eventFor(now=Date.now()){
  if(day<DYNAMIC_STAGE_DAY)return {day,seed,name,biome,length:448+Math.floor(rand()*5)*32};
  const offset=day-DYNAMIC_STAGE_DAY;
  const layout=routeDesigns[(offset*5+1)%routeDesigns.length];
- const length=layout==='straight'?560:[320,560,800][Math.floor(rand()*3)];
+ const length=day>=TERRAIN_UPDATE_DAY?mapLengths.rally:layout==='straight'?560:[320,560,800][Math.floor(rand()*3)];
  return {day,seed,name,biome,length,layout};
 }
 export const palettes=[
@@ -49,7 +51,7 @@ export function stageSettings(values={}){
   if((typeof value==='number'||typeof value==='string')&&/^\d+$/.test(String(value))&&Number(value)<=max)settings[key]=Number(value);
  }
  for(const [key,choices] of [
-  ['layout',routeDesigns],['mapSize',['compact','large','rally']],['water',['river','pond','dry']],['terrain',Object.keys(regions)],['season',['spring','summer','autumn','winter']],
+  ['layout',routeDesigns],['mapSize',Object.keys(mapLengths)],['water',['river','pond','dry']],['terrain',Object.keys(regions)],['season',['spring','summer','autumn','winter']],
   ['light',['clear','sunset','night']],['weather',['clear','rain','snow','mist']]
  ]){
   if(choices.includes(values[key]))settings[key]=values[key];
@@ -59,7 +61,7 @@ export function stageSettings(values={}){
 export function configuredStage(base,values){
  const {terrain,curves,obstacles,season,light,weather,layout,water,climb,roughness,houses,mapSize}=stageSettings(values);
  const event=terrain?regionalEvent(base,terrain):{...base};
- if(base.day>=DYNAMIC_STAGE_DAY&&mapSize)event.length={compact:320,large:560,rally:800}[mapSize];
+ if(base.day>=DYNAMIC_STAGE_DAY&&mapSize)event.length=mapLengths[mapSize];
  else if(base.day>=DYNAMIC_STAGE_DAY&&layout==='straight'&&event.length<560)event.length=560;
  if(curves!==undefined)event.curves=curves;
  if(obstacles!==undefined)event.obstacles=obstacles;
@@ -364,6 +366,9 @@ function baseLedge(x,z,seed){
 const elevationTiles=["XD5UHx8fHx8fHylFWUgmH3VQIh8jOjwkIlGHhYCTWyQfHx8gSWJ0m4dZNzMwV4wsHyApSX6AfH49OW6HZTaNLihWhYxxLylXsHZZXIE5gCdJlmdKNjpvXppXKU1uTGwjUo8wSDdwUS5ZgDBiVEN4JjyCJEJcbCoxcXctY10xiDAnfCU6hkQpW4k1I0FvNJFII3goTp04KV9+NicocZuNQSZ5KXO5ZDdTiodteKuYQiM5hChWi6KVkpWcpJA9ZUsfTJAsIiw4NTI1PEAzJVJ8J0WNZ0NQXlxdX2BaSUV+eSgnXYuOe3Vzc3FycXqJf0wgHiUwKSAfHx8eHh4gKCohHw==","Y2EwHx8eHx8fHy1JVkgoH1ByKR8fHitRZXGAjJmWYSQeHh4fHyJZkmJBOzE8dY04HyEoIx4na4w3PmNcL0SXPyZZeHNENVuWjJCJlVkzkDNIjYx5jmRBWF1JQH9rM4AiWJAwJSlWhFRPZHeFTC5zH0qAIiMzMkuDkJmnjTEtch8shyw3d4puPzs7QJdSLnEfIH44RZuxjo90SESLYDF8HyKCOUKhZyYpS4OTj0cykCwzlDEugFxbZkYrRD4tVZU8RZk3IXF6UUVcaElEW4eNOzqTeWOaSy0fLFaQlZuUbSojV4qSYS0fHx8kRGdxYTUfHiExMyQfHx8fHh4kJyEfHw==","c48rHzBUVz4oJS5PXFQwH2FqLCZllI+AcXhzfY2QZCkfHx8se4lFJyc3PDgydIcwHx8fI2qJQi0zcouDS0iHKx8nMShBjnthfYA4gl1NciMyd5F7YGBmfnI5OIo8YFUfXYVBY4tFKSonJnBpJHNAH2dxLDlzpFxiWDJfcTCGSx5CkXeNZJt7fJd3LYg/eV0eIj9aQiN0bFFmjD9Mb01rHh8gHx8zklcqLFh+XJE1hSkvYnRzi4cuHR4mY5N4L4pBX5ZYX2I5Li0tLTBHODGRUGOWTD5LX2BfX2FfSj5pkkY/dYuCcG1sbW1rbHSDflgnHyktJR8eHh8fHx8gJioiHg=="].map(encoded=>Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)));
 
 function makeReferenceCourse(event){
+ const landscapeSize=event.length;
+ const refreshed=event.day>=TERRAIN_UPDATE_DAY;
+ if(refreshed)event={...event,length:320};
  const region=regions[event.region]??null;
  const random=mulberry32(event.seed^0x799853d1);
  const rotation=Math.floor(random()*4)*Math.PI/2;
@@ -387,11 +392,20 @@ function makeReferenceCourse(event){
  ];
  const design=routeDesigns.indexOf(event.layout);
  const {length}=event;
- const scale=length/320;
+ const scale=landscapeSize/320,roadScale=length/320;
  const straight=[[-43,44],[-42,17],[-40,-17],[-34,-41],[-16,-49],[6,-43],[17,-25],[15,2],[13,28],[23,44],[40,42],[49,25],[50,-5],[48,-42]];
  const traceSource=event.layout==='straight'?straight:traces[design<0?event.seed%3:design];
- const trace=traceSource.map(([u,v])=>{
-  const x=u*mirror*.84*scale,z=v*.84*scale;
+ const routePoints=[...traceSource];
+ if(refreshed){
+  const separation=([x,z])=>Math.hypot(x-routePoints[0][0],z-routePoints[0][1]);
+  let furthest=1;
+  for(let i=2;i<routePoints.length;i++){
+   if(separation(routePoints[i])>separation(routePoints[furthest]))furthest=i;
+  }
+  routePoints.splice(furthest+1);
+ }
+ const trace=routePoints.map(([u,v])=>{
+  const x=u*mirror*.84*roadScale,z=v*.84*roadScale;
   return [x*Math.cos(rotation)-z*Math.sin(rotation),x*Math.sin(rotation)+z*Math.cos(rotation)];
  });
  const curve=[];
@@ -399,7 +413,11 @@ function makeReferenceCourse(event){
  for(let i=0;i<trace.length-1;i++){
   const a=trace[Math.max(0,i-1)],b=trace[i],c=trace[i+1],d=trace[Math.min(trace.length-1,i+2)];
   for(let sample=0;sample<12;sample++){
-   const t=sample/12,x=cubic(a[0],b[0],c[0],d[0],t),z=cubic(a[1],b[1],c[1],d[1],t);
+   const t=sample/12;
+   const straightWeight=refreshed&&Math.hypot(c[0]-b[0],c[1]-b[1])>=15
+    ?ease(clamp(Math.min(t,1-t)*4.5,0,1)):0;
+   const x=lerp(cubic(a[0],b[0],c[0],d[0],t),lerp(b[0],c[0],t),straightWeight);
+   const z=lerp(cubic(a[1],b[1],c[1],d[1],t),lerp(b[1],c[1],t),straightWeight);
    const previous=curve.at(-1);
    if(previous)arclength+=Math.hypot(x-previous.x,z-previous.z);
    curve.push({x,z,distance:arclength});
@@ -412,7 +430,9 @@ function makeReferenceCourse(event){
  const crossing=Math.round((.095+random()*.025)*length/2)*2;
  const bridge=event.water!=='pond'&&event.water!=='dry';
  const gap=bridge?[crossing-5,crossing+5]:[length+100,length+110];
- function at(distance){
+ const ford=refreshed&&event.water!=='dry'?Math.round(length*.53/2)*2:null;
+ const jumpRamps=refreshed?[.29,.74].map(fraction=>Math.round(length*fraction/2)*2):[];
+ function traceAt(distance){
   const t=distance/length;
   const target=t*arclength;
   let low=0,high=curve.length-1;
@@ -422,7 +442,26 @@ function makeReferenceCourse(event){
   }
   const a=curve[low],b=curve[high];
   const blend=(target-a.distance)/(b.distance-a.distance);
-  return {x:lerp(a.x,b.x,blend),z:lerp(a.z,b.z,blend),y:4.5+climb*t+(climb===0?0:.5)*Math.sin(t*Math.PI*4)};
+  let y=(refreshed?2.7:4.5)+climb*t+(climb===0?0:.5)*Math.sin(t*Math.PI*4);
+  if(ford!==null)y=lerp(-.38,y,ease(clamp((Math.abs(distance-ford)-5)/33,0,1)));
+  for(const lip of jumpRamps){
+   const before=distance-lip;
+   if(before>=-12&&before<=0)y+=1.75*(1+before/12);
+   else if(before>0&&before<5)y+=1.75*(1-before/5);
+  }
+  return {x:lerp(a.x,b.x,blend),z:lerp(a.z,b.z,blend),y};
+ }
+ const bridgeStart=traceAt(crossing-7),bridgeEnd=traceAt(crossing+7);
+ function at(distance){
+  const point=traceAt(distance);
+  if(!refreshed||!bridge||Math.abs(distance-crossing)>=18)return point;
+  const blend=1-ease(clamp((Math.abs(distance-crossing)-7)/11,0,1));
+  const t=(distance-crossing+7)/14;
+  return {
+   x:lerp(point.x,lerp(bridgeStart.x,bridgeEnd.x,t),blend),
+   y:lerp(point.y,lerp(bridgeStart.y,bridgeEnd.y,t),blend),
+   z:lerp(point.z,lerp(bridgeStart.z,bridgeEnd.z,t),blend)
+  };
  }
  const roadHeight=distance=>at(distance).y;
  function frame(distance){
@@ -444,6 +483,15 @@ function makeReferenceCourse(event){
  const grid={x:-extent,z:-extent,step:2,nx:extent+1,nz:extent+1};
  const vertices=new Float32Array(grid.nx*grid.nz*3),facets=new Float32Array(grid.nx*grid.nz),indices=[];
  const inlet=frame(crossing);
+ const coastPhase=((event.seed>>>8)%360)*Math.PI/180;
+ const coastAspect=.72+(event.seed%19)/100;
+ const start=frame(0),finish=frame(length);
+ const separation=Math.hypot(finish.x-start.x,finish.z-start.z);
+ const directX=(finish.x-start.x)/separation,directZ=(finish.z-start.z)/separation;
+ const trenches=refreshed?[.35,.65].map(t=>({
+  x:lerp(start.x,finish.x,t),z:lerp(start.z,finish.z,t),half:Math.min(52,separation*.32)
+ })):[];
+
  const pondAngle=rotation+(random()-.5)*Math.PI,pondRadius=(47+random()*7)*scale;
  const pondX=Math.cos(pondAngle)*pondRadius,pondZ=Math.sin(pondAngle)*pondRadius;
  for(let j=0;j<grid.nz;j++)for(let i=0;i<grid.nx;i++){
@@ -453,20 +501,64 @@ function makeReferenceCourse(event){
   const col=Math.floor(u),row=Math.floor(v);
   const l=row*16+col;
   const image=lerp(lerp(tile[l],tile[l+1],u-col),lerp(tile[l+16],tile[l+17],u-col),v-row)/255;
-  const hill=6.5+(image-.42)*(event.roughness??1.8);
-  let height=lerp(point.y,hill,ease(clamp((distance-5)/17,0,1)))-Math.max(0,radius-59*scale)*2.1;
+  const hill=(refreshed?2.8:6.5)+(image-.42)*(event.roughness??1.8);
+  const angle=Math.atan2(z,x)-coastPhase;
+  const outline=(56+7*Math.sin(angle*3)+5*Math.cos(angle*5))*scale;
+  const coastDistance=radius*Math.hypot(Math.cos(angle),Math.sin(angle)/coastAspect);
+  const coast=refreshed?Math.min(Math.max(0,coastDistance-outline),Math.max(0,distance-12)):Math.max(0,radius-59*scale);
+  let height=lerp(point.y,hill,ease(clamp((distance-5)/17,0,1)))-coast*2.1;
   const dx=x-inlet.x,dz=z-inlet.z;
   const lateral=dx*inlet.nx+dz*inlet.nz;
   const channel=Math.abs(-dx*inlet.nz+dz*inlet.nx-2*Math.sin(lateral*.35));
   if(along>gap[0]&&along<gap[1]&&distance<7)height=-3;
   else if(distance>7){
-   const river=Number(bridge)*ease(clamp((8-channel)/5,0,1))*ease(clamp((29-Math.abs(lateral))/13,0,1));
+   const river=Number(bridge)*ease(clamp((8-channel)/5,0,1))*(refreshed?1:ease(clamp((29-Math.abs(lateral))/13,0,1)));
    const pond=event.water==='dry'?0:ease(clamp((12-Math.hypot(x-pondX,z-pondZ))/5,0,1));
    height=lerp(height,-3,Math.max(river,pond));
+  }
+  if(ford!==null){
+   const crossingPoint=1-ease(clamp((Math.abs(along-ford)-5)/13,0,1));
+   const crossingWidth=1-ease(clamp((distance-7)/5,0,1));
+   height=lerp(height,Math.min(height,point.y),crossingPoint*crossingWidth);
+  }
+  if(distance>8){
+   for(const trench of trenches){
+    const tx=x-trench.x,tz=z-trench.z;
+    const depth=Math.abs(tx*directX+tz*directZ);
+    const alongTrench=Math.abs(tx*directZ-tz*directX);
+    const cut=(1-ease(clamp((depth-3)/3,0,1)))*
+     (1-ease(clamp((alongTrench-trench.half+5)/5,0,1)))*ease(clamp((distance-8)/5,0,1));
+    height=lerp(height,-3.8,cut);
+   }
   }
   vertices.set([x,Math.max(-4,height),z],3*index);
   facets[index]=random();
   if(i<grid.nx-1&&j<grid.nz-1)indices.push(index,index+grid.nx,index+1,index+1,index+grid.nx,index+grid.nx+1);
+ }
+ if(refreshed){
+  // Water cells reachable from the terrain boundary are part of the ocean.
+  const wet=new Uint8Array(grid.nx*grid.nz);
+  const queue=[];
+  function visit(index){
+   if(wet[index]||vertices[index*3+1]>=0)return;
+   wet[index]=1;queue.push(index);
+  }
+  for(let row=0;row<grid.nz;row++){
+   visit(row*grid.nx);visit(row*grid.nx+grid.nx-1);
+  }
+  for(let col=0;col<grid.nx;col++){
+   visit(col);visit((grid.nz-1)*grid.nx+col);
+  }
+  for(let next=0;next<queue.length;next++){
+   const i=queue[next],col=i%grid.nx,row=Math.floor(i/grid.nx);
+   if(col>0)visit(i-1);
+   if(col+1<grid.nx)visit(i+1);
+   if(row>0)visit(i-grid.nx);
+   if(row+1<grid.nz)visit(i+grid.nx);
+  }
+  for(let i=0;i<wet.length;i++){
+   if(!wet[i]&&vertices[i*3+1]<-.55)vertices[i*3+1]=event.water==='dry'?.1:-.45;
+  }
  }
  function heightAt(x,z){
   const u=(x-grid.x)/2,v=(z-grid.z)/2,i=Math.floor(u),j=Math.floor(v);
@@ -478,7 +570,7 @@ function makeReferenceCourse(event){
  const buildings=[];
  for(const [i,s] of [24,43,108,117,188,201,260,276].entries()){
   if(buildings.length>=(event.houses??8))break;
-  const p=frame(s*scale),side=i%2?1:-1,x=p.x+p.nx*side*13,z=p.z+p.nz*side*13;
+  const p=frame(s*roadScale),side=i%2?1:-1,x=p.x+p.nx*side*13,z=p.z+p.nz*side*13;
   const y=heightAt(x,z);
   if(y<1||nearest(x,z).distance<10.5||buildings.some(b=>Math.hypot(b.x-x,b.z-z)<10))continue;
   buildings.push({x,y,z,side,w:4.4,d:4.4,h:5+random()*2,tone:i%3});
@@ -496,15 +588,13 @@ function makeReferenceCourse(event){
   bridgePlanks.push({...p,length:Math.hypot(b.x-a.x,b.z-a.z),qy:Math.sin(p.yaw/2),qw:Math.cos(p.yaw/2)});
  }
  const props=[];
- for(let i=0;i<420*scale&&props.length<(event.obstacles??Math.round(115*scale));i++){
+ for(let i=0;i<(refreshed?620:420)*scale&&props.length<(event.obstacles??Math.round((refreshed?165:115)*scale));i++){
   const x=(random()-.5)*122*scale,z=(random()-.5)*122*scale,y=heightAt(x,z);
   if(y<1||nearest(x,z).distance<8.5||props.some(p=>(p.x-x)**2+(p.z-z)**2<10))continue;
-  props.push({x,y,z,tree:random()>(region?.trees===0?.9:.32),scale:.75+random()*1.45,tone:Math.floor(random()*3)});
+  props.push({x,y,z,tree:random()>(region?.trees===0?.9:refreshed?.15:.32),scale:.75+random()*1.45,tone:Math.floor(random()*3)});
  }
- const start=frame(0),finish=frame(length);
- const separation=Math.hypot(finish.x-start.x,finish.z-start.z);
  let routeCheck;
- if(separation<46){
+ if(separation<46&&!refreshed){
   const nx=(finish.z-start.z)/separation,nz=(start.x-finish.x)/separation;
   const candidates=[];
   for(let i=4;i<=16;i++){
@@ -529,7 +619,7 @@ function makeReferenceCourse(event){
  }
  const checkpoints=Array.from({length:length/16},(_,i)=>frame(i*16));
  checkpoints.push(frame(length));
- return {event,region,dynamic:true,freeform:true,routeCheck,grid,vertices,facets,indices:Uint32Array.from(indices),
+ return {event,region,dynamic:true,freeform:true,routeCheck,ford,jumpRamps,landscapeSize,routeLength:arclength,grid,vertices,facets,indices:Uint32Array.from(indices),
   route,at,frame,nearest,roadHeight,heightAt,checkpoints,gap,bridge,bridgePlanks,props,buildings,
   shortcuts:[],shortcutAt:()=>null,rampCenters:[],boostRamps:[],launchProfiles:[],
   spawn:{x:start.x,y:start.y+1.05,z:start.z,qy:Math.sin(start.yaw/2),qw:Math.cos(start.yaw/2)}};

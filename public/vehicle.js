@@ -10,10 +10,12 @@ export function createVehicle(course){
  world.numSolverIterations=8;
  world.createCollider(RAPIER.ColliderDesc.trimesh(course.vertices,course.indices,RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
   .setFriction(.72).setCollisionGroups(TERRAIN));
+ const treeColliders=new Map();
  for(const prop of course.props){
   const shape=prop.tree?RAPIER.ColliderDesc.cylinder(prop.scale*.69,prop.scale*.26)
    :RAPIER.ColliderDesc.ball(prop.scale*.62);
-  world.createCollider(shape.setTranslation(prop.x,prop.y+prop.scale*(prop.tree?.69:.48),prop.z).setCollisionGroups(OBSTACLE));
+  const collider=world.createCollider(shape.setTranslation(prop.x,prop.y+prop.scale*(prop.tree?.69:.48),prop.z).setCollisionGroups(OBSTACLE));
+  if(prop.tree)treeColliders.set(prop,collider);
  }
  for(const b of course.buildings){
   world.createCollider(RAPIER.ColliderDesc.cuboid(b.w*.5,b.h*.55,b.d*.5)
@@ -65,7 +67,7 @@ export function createVehicle(course){
   vehicle.setWheelFrictionSlip(i,2.8);
   vehicle.setWheelSideFrictionStiffness(i,1);
  }
- return {world,body,vehicle,bridge,dispose(){world.removeVehicleController(vehicle);world.free();}};
+ return {world,body,vehicle,bridge,treeColliders,dispose(){world.removeVehicleController(vehicle);world.free();}};
 }
 export function place(sim,pose){
  const {body}=sim;
