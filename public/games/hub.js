@@ -9,9 +9,9 @@ const picker=document.querySelector('#boardGame');
 const list=document.querySelector('#boardRows');
 const status=document.querySelector('#boardStatus');
 let request=0;
-picker.replaceChildren(...games.map(game=>new Option(game.title,game.id)));
+picker.replaceChildren(...games.filter(game=>game.board||game.id==='rail').map(game=>new Option(game.title,game.id)));
 const fromGame=new URLSearchParams(location.search).get('game');
-picker.value=games.some(game=>game.id===fromGame)?fromGame:games[0].id;
+picker.value=Array.from(picker.options).some(option=>option.value===fromGame)?fromGame:games[0].id;
 const prettyTime=ms=>Math.floor(ms/60000)+':'+(ms%60000/1000).toFixed(3).padStart(6,'0');
 async function showBoard(){
  const token=++request,game=games.find(game=>game.id===picker.value);

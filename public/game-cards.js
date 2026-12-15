@@ -3,7 +3,8 @@ export const games=[
  {id:'glider',title:'Space Glider',href:'/space-glider',board:'/api/glider'},
  {id:'rail',title:'Spiral Rail',href:'/spiral-rail'},
  {id:'jelly',title:'Pathru',href:'/pathru',board:'/api/jelly'},
- {id:'elastic',title:'Touch Red',href:'/touch-red',board:'/api/touch-red'}
+ {id:'elastic',title:'Touch Red',href:'/touch-red',board:'/api/touch-red'},
+ {id:'chess',title:'Chess',href:'/chess'}
 ];
 
 if(location.pathname!=='/practice'){

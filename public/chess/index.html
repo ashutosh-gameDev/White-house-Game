@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play Chess vs Stockfish | White House Games Arcade</title>
+<meta name="description" content="Play chess against Stockfish on a custom board with selectable bot ratings. Free in your browser.">
+<link rel="canonical" href="https://www.whitehousegames.com/chess">
+<link rel="icon" href="/favicon.png" type="image/png" sizes="96x96">
+<link rel="stylesheet" href="/chess/game.css">
+</head>
+<body>
+<header><a href="/#games">More games</a></header>
+<main>
+ <section class="table" aria-label="Chess table">
+  <div id="advantage" role="meter" aria-label="Stockfish evaluation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="Even position"><div id="white-fill"></div></div>
+  <div id="board" aria-label="Chess board"></div>
+ </section>
+ <aside>
+  <h1>Chess</h1>
+  <p>Play against Stockfish.</p>
+  <p id="status" role="status"></p>
+  <p id="rating" aria-live="polite"></p>
+  <label for="difficulty">Bot rating</label>
+  <select id="difficulty"><option value="random">Random near my rating</option></select>
+  <div class="controls"><button id="restart">New game</button><button id="retry" hidden>Retry engine</button></div>
+  <dialog id="result-panel" aria-labelledby="result-heading">
+   <h2 id="result-heading"></h2>
+   <p id="result-rating"></p>
+   <div class="controls"><button id="play-again" type="button">Play again</button><form method="dialog"><button>Review board</button></form></div>
+  </dialog>
+  <h2>Moves</h2>
+  <ol id="moves" aria-label="Move history"></ol>
+  <small>Engine source and license are available from <a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2">Stockfish.js</a>. <a href="/vendor/stockfish-license.txt">GPLv3 license</a> · <a href="/vendor/chess-rules-license.txt">chess.js license</a></small>
+ </aside>
+</main>
+<dialog id="promotion"><form method="dialog"><h2>Promote pawn</h2><div class="controls"><button value="q">Queen</button><button value="r">Rook</button><button value="b">Bishop</button><button value="n">Knight</button></div></form></dialog>
+<script type="module" src="/chess/game.js"></script>
+</body>
+</html>

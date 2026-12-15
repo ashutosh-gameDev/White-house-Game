@@ -4,6 +4,11 @@ await cp('public','dist',{recursive:true});
 await copyFile('public/index.html','dist/games/index.html');
 await mkdir('dist/vendor',{recursive:true});
 for(const [source,name] of [
+ ['chess.js/dist/esm/chess.js','chess-rules.js'],
+ ['chess.js/LICENSE','chess-rules-license.txt'],
+ ['stockfish/bin/stockfish-19-lite-single.js','stockfish-19-lite-single.js'],
+ ['stockfish/bin/stockfish-19-lite-single.wasm','stockfish-19-lite-single.wasm'],
+ ['stockfish/Copying.txt','stockfish-license.txt'],
  ['three/build/three.module.js','three.module.js'],
  ['three/build/three.core.js','three.core.js'],
  ['@dimforge/rapier3d-compat/rapier.mjs','rapier.mjs']

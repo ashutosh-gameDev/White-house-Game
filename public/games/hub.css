@@ -50,7 +50,7 @@ main{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:16px
 h1{font-size:clamp(34px,4.8vw,66px)}
 .hero-copy p{margin:10px 0 15px;font-size:clamp(14px,1.5vw,17px)}
 #games{grid-column:1/-1;grid-row:2;padding-top:3px}
-.arcade-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:9px}
+.arcade-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:9px}
 .arcade-card div{padding:11px;gap:5px}
 .arcade-card h3{font-size:clamp(16px,1.75vw,22px)}
 .arcade-card p{font-size:14px}
@@ -81,3 +81,6 @@ h1{font-size:clamp(34px,4.8vw,66px)}
  .arcade-card p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
  .arcade-card span{display:none}
 }
+
+.arcade-card .chess-card-art{display:grid;place-items:center;width:100%;aspect-ratio:16/9;padding:0;margin:0;color:#203751;font-size:clamp(26px,5vw,62px);line-height:1;background:repeating-conic-gradient(#6f8ba5 0 25%,#e9e6d6 0 50%) 0 0/32px 32px;text-shadow:0 2px 5px #16160d}
+

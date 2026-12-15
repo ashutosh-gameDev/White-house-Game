@@ -20,10 +20,22 @@ if(!cloud&&!process.env.VERCEL){
  try{scores=JSON.parse(await readFile(db,'utf8'));}
  catch(error){if(error.code!=='ENOENT')throw error;}
 }
-const mime={js:'text/javascript',html:'text/html',css:'text/css',ttf:'font/ttf',png:'image/png',webp:'image/webp',xml:'application/xml',txt:'text/plain'};
-const assets=new Map(['/index.html','/style.css','/game.js','/course.js','/vehicle.js','/race.js','/audio.js','/player-name.js','/score-cache.js','/result-share.js','/countries.js','/rally-dust.ttf','/game-cards.js','/game-cards.css','/logo-mark-wide.png','/favicon.png']
+const mime={svg:'image/svg+xml',wasm:'application/wasm',js:'text/javascript',html:'text/html',css:'text/css',ttf:'font/ttf',png:'image/png',webp:'image/webp',xml:'application/xml',txt:'text/plain'};
+const assets=new Map(['/index.html','/style.css','/game.js','/course.js','/vehicle.js','/rally-car.js','/race.js','/audio.js','/player-name.js','/score-cache.js','/result-share.js','/countries.js','/rally-dust.ttf','/game-cards.js','/game-cards.css','/logo-mark-wide.png','/favicon.png']
  .map(path=>[path,'public'+path]));
 assets.set('/','public/index.html');
+for(const color of ['w','b'])for(const piece of 'PNBRQK'){
+ const path='/chess/pieces/'+color+piece+'.svg';
+ assets.set(path,'public'+path);
+}
+assets.set('/chess/pieces/LICENSE.txt','public/chess/pieces/LICENSE.txt');
+for(const path of ['/chess','/chess/','/chess/index.html'])assets.set(path,'public/chess/index.html');
+for(const name of ['game.css','game.js'])assets.set('/chess/'+name,'public/chess/'+name);
+assets.set('/vendor/chess-rules.js','node_modules/chess.js/dist/esm/chess.js');
+assets.set('/vendor/chess-rules-license.txt','node_modules/chess.js/LICENSE');
+assets.set('/vendor/stockfish-19-lite-single.js','node_modules/stockfish/bin/stockfish-19-lite-single.js');
+assets.set('/vendor/stockfish-19-lite-single.wasm','node_modules/stockfish/bin/stockfish-19-lite-single.wasm');
+assets.set('/vendor/stockfish-license.txt','node_modules/stockfish/Copying.txt');
 assets.set('/daily-rally','public/daily-rally.html');
 assets.set('/daily-rally/','public/daily-rally.html');
 for(const name of ['robots.txt','sitemap.xml'])assets.set('/'+name,'public/'+name);
@@ -201,7 +213,7 @@ export async function handleRequest(req,res,endpoint){
   if(req.method==='GET'&&assets.has(path)){
    const file=assets.get(path),vendor=path.startsWith('/vendor/');
    const data=await readFile(new URL('./'+file,import.meta.url));
-   res.writeHead(200,{'Content-Type':(mime[file.split('.').at(-1)]??'text/javascript')+'; charset=utf-8',
+   res.writeHead(200,{'Content-Type':file.endsWith('.wasm')?'application/wasm':(mime[file.split('.').at(-1)]??'text/javascript')+'; charset=utf-8',
     'Cache-Control':vendor?'public, max-age=86400':'no-cache'});
    return res.end(data);
   }
