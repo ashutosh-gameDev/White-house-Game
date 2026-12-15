@@ -137,7 +137,8 @@ reviewForward.onclick=()=>stepTo(reviewIndex+1);
 function render(){
  if(game.isGameOver()){
   document.querySelector('#result-heading').textContent=game.isCheckmate()?(game.turn()==='b'?'You win':'Stockfish wins'):'Draw';
-  document.querySelector('#result-rating').textContent='Rating '+playerRating+' ('+(ratingChange>=0?'+':'')+ratingChange+')';
+  const signedChange=(ratingChange>=0?'+':'')+ratingChange;
+  document.querySelector('#result-rating').textContent='Bot rated '+botRating+' Elo · Your rating '+playerRating+' ('+signedChange+' Elo)';
  }
  showAdvantage();
  ratingDisplay.textContent='Your rating '+playerRating+(botRating===null?'':' · Bot '+botRating)+(ratingChange===null?'':' · '+(ratingChange>=0?'+':'')+ratingChange);
