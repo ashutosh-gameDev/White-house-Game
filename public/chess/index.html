@@ -13,8 +13,11 @@
 <header><a href="/#games">More games</a></header>
 <main>
  <section class="table" aria-label="Chess table">
-  <div id="advantage" role="meter" aria-label="Stockfish evaluation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="Even position"><div id="white-fill"></div></div>
   <div id="board" aria-label="Chess board"></div>
+  <div id="advantage" hidden role="meter" aria-label="Stockfish evaluation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="Even position"><div id="white-fill"></div></div>
+  <div id="review-controls" class="controls" hidden>
+   <button id="review-back" type="button">← Back</button><output id="review-move" aria-live="polite"></output><button id="review-forward" type="button">Forward →</button>
+  </div>
  </section>
  <aside>
   <h1>Chess</h1>

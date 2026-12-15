@@ -29,6 +29,8 @@ for(const color of ['w','b'])for(const piece of 'PNBRQK'){
  assets.set(path,'public'+path);
 }
 assets.set('/chess/pieces/LICENSE.txt','public/chess/pieces/LICENSE.txt');
+for(const path of ['/bagh-bakri','/bagh-bakri/','/bagh-bakri/index.html'])assets.set(path,'public/bagh-bakri/index.html');
+for(const name of ['game.css','game.js'])assets.set('/bagh-bakri/'+name,'public/bagh-bakri/'+name);
 for(const path of ['/chess','/chess/','/chess/index.html'])assets.set(path,'public/chess/index.html');
 for(const name of ['game.css','game.js'])assets.set('/chess/'+name,'public/chess/'+name);
 assets.set('/vendor/chess-rules.js','node_modules/chess.js/dist/esm/chess.js');

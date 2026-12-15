@@ -1,0 +1,23 @@
+*{box-sizing:border-box}body{margin:0;background:#28251d;color:#fff4db;font:16px system-ui}main{width:min(92vw,520px);margin:20px auto}nav{display:flex;justify-content:space-between;align-items:center}a{color:#f5e4af}button{font:inherit;cursor:pointer}#reset{background:#f0d391;color:#292419;border:0;border-radius:8px;padding:9px 14px}h1{margin:12px 0 5px;font:700 clamp(32px,8vw,48px) Georgia}p{margin:10px 0}#board{position:relative;aspect-ratio:1;background:radial-gradient(circle at 30% 25%,#83a84d,#486926);border:8px solid #ae8550;border-radius:12px;box-shadow:0 5px 0 #624320,inset 0 0 25px #31431b}#board > svg{position:absolute;inset:8%;width:84%;height:84%;overflow:visible;stroke:#fff1ca;stroke-width:2;pointer-events:none}.point{position:absolute;translate:-50% -50%;width:clamp(32px,10%,50px);aspect-ratio:1;border:0;padding:0;background:none;border-radius:50%;display:grid;place-items:center;touch-action:manipulation}.point:empty::after{content:'';width:8px;height:8px;border-radius:50%;background:#fff3cf}.point.legal:empty::after{width:17px;height:17px;background:#ffe689;box-shadow:0 0 0 3px #263817}.point.selected,.point:focus-visible{outline:3px solid #ffdc73}.point:not(:empty){font-size:clamp(21px,7vw,36px);background:#fff2ce;box-shadow:0 2px 4px #263817}.rules{font-size:.9rem;color:#e5d8be;line-height:1.5}.sheep-face{width:82%;height:82%}
+
+#side{font:inherit;margin-left:.35rem;padding:.3rem .55rem;border:1px solid #ae8550;border-radius:6px;background:#393325;color:#fff4db}
+
+.point.legal.occupied{box-shadow:0 0 0 3px #ffe689}.stack{position:absolute;right:-3px;bottom:-2px;background:#30271c;color:#fff2ce;border-radius:12px;min-width:16px;padding:1px 3px;font:700 11px system-ui}
+
+body{min-height:100vh;background:linear-gradient(145deg,#642e33,#43282c 45%,#203f32 78%,#284f3a);background-attachment:fixed}
+#board{background:radial-gradient(ellipse at 30% 20%,#77984c,#496b38 70%,#355938)}
+.point.lion{background:#b74d47;border:2px solid #f0a39a}
+.point.sheep{background:#8cbb70;border:2px solid #c6e2a5}
+
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+dialog{width:min(90vw,420px);max-height:85vh;padding:22px;border:1px solid #a87950;border-radius:14px;background:#272c21;color:#fff4db;box-shadow:0 16px 55px #17130d}
+dialog::backdrop{background:#171510a8}
+dialog h2{margin-top:0;font:700 28px Georgia}
+dialog ul{padding-left:20px;line-height:1.45}
+dialog li+li{margin-top:8px}
+dialog button,#help{background:#f0d391;color:#292419;border:0;border-radius:8px;padding:9px 14px}
+#review,#help{background:#465f3d;color:#fff4db}
+
+.moving-token{z-index:2;pointer-events:none;outline:none!important}
+
+.point.arriving{visibility:hidden}

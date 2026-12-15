@@ -78,9 +78,18 @@ for(let rank=8;rank>=1;rank--){
 }
 
 const advantage=document.querySelector('#advantage');
-let evaluation={score:0,mate:false};
+const reviewControls=document.querySelector('#review-controls');
+const reviewBack=document.querySelector('#review-back');
+const reviewForward=document.querySelector('#review-forward');
+const reviewMove=document.querySelector('#review-move');
+let reviewPosition=null,reviewIndex=0,reviewHistory=[];
+const reviewScores=new Map();
 function showAdvantage(){
- const {score,mate}=game.isCheckmate()?{score:game.turn()==='w'?-1:1,mate:true}:game.isDraw()?{score:0,mate:false}:evaluation;
+ const position=reviewPosition??game;
+ const value=position.isCheckmate()?{score:position.turn()==='w'?-1:1,mate:true}:position.isDraw()?{score:0,mate:false}:reviewScores.get(reviewIndex);
+ advantage.hidden=!reviewPosition||!value;
+ if(advantage.hidden)return;
+ const {score,mate}=value;
  const share=mate?(score>0?100:0):50+46*Math.tanh(score/420);
  advantage.style.setProperty('--white-share',share+'%');
  advantage.setAttribute('aria-valuenow',Math.round(share));
@@ -107,7 +116,24 @@ for(const button of promotion.querySelectorAll('button[value]')){
  button.prepend(drawPiece({type:button.value,color:'w'}));
 }
 const resultPanel=document.querySelector('#result-panel');
+resultPanel.addEventListener('close',()=>{
+ if(!game.isGameOver())return;
+ reviewHistory=game.history({verbose:true});
+ reviewControls.hidden=false;
+ stepTo(reviewHistory.length);
+});
 document.querySelector('#play-again').onclick=()=>document.querySelector('#restart').click();
+function stepTo(index){
+ reviewIndex=index;
+ const move=reviewHistory[index-1];
+ reviewPosition=new Chess(move?.after??reviewHistory[0]?.before);
+ reviewBack.disabled=index===0;
+ reviewForward.disabled=index===reviewHistory.length;
+ reviewMove.textContent=move?index+' / '+reviewHistory.length+' · '+move.san:'Start';
+ render();
+}
+reviewBack.onclick=()=>stepTo(reviewIndex-1);
+reviewForward.onclick=()=>stepTo(reviewIndex+1);
 function render(){
  if(game.isGameOver()){
   document.querySelector('#result-heading').textContent=game.isCheckmate()?(game.turn()==='b'?'You win':'Stockfish wins'):'Draw';
@@ -115,13 +141,15 @@ function render(){
  }
  showAdvantage();
  ratingDisplay.textContent='Your rating '+playerRating+(botRating===null?'':' · Bot '+botRating)+(ratingChange===null?'':' · '+(ratingChange>=0?'+':'')+ratingChange);
+ const position=reviewPosition??game;
+ const highlighted=reviewPosition?reviewHistory[reviewIndex-1]:lastMove;
  const legal=selected?game.moves({square:selected,verbose:true}):[];
  for(const [square,cell] of cells){
-  const piece=game.get(square);
+  const piece=position.get(square);
   cell.classList.toggle('selected',square===selected);
   cell.classList.toggle('hint',legal.some(move=>move.to===square));
-  cell.classList.toggle('last',square===lastMove?.from||square===lastMove?.to);
-  cell.classList.toggle('check',game.isCheck()&&piece?.type==='k'&&piece.color===game.turn());
+  cell.classList.toggle('last',square===highlighted?.from||square===highlighted?.to);
+  cell.classList.toggle('check',position.isCheck()&&piece?.type==='k'&&piece.color===position.turn());
   cell.setAttribute('aria-label',square+(piece?' '+(piece.color==='w'?'white ':'black ')+names[piece.type]:' empty'));
   cell.replaceChildren();
   if(piece){
@@ -314,8 +342,7 @@ function requestMove(){
      }
      const score=line.match(/\bscore (cp|mate) (-?\d+)/);
      if(thinking&&score&&!/\b(?:lowerbound|upperbound)\b/.test(line)){
-      evaluation={score:-Number(score[2]),mate:score[1]==='mate'};
-      showAdvantage();
+      reviewScores.set(game.history().length,{score:-Number(score[2]),mate:score[1]==='mate'});
      }
      const best=line.match(/^bestmove ([a-h][1-8])([a-h][1-8])([qrbn])?/);
      if(!best||!thinking)continue;
@@ -348,6 +375,11 @@ function requestMove(){
 retry.onclick=()=>{failed=false;requestMove();render();};
 document.querySelector('#restart').onclick=()=>{
  clearBotAnimation();
+ advantage.hidden=true;
+ reviewControls.hidden=true;
+ reviewPosition=null;
+ reviewHistory=[];
+ reviewScores.clear();
  if(resultPanel.open)resultPanel.close();
  pendingPromotion=null;
  if(drag)finishDrag({pointerId:drag.id},false);
@@ -357,7 +389,6 @@ document.querySelector('#restart').onclick=()=>{
  botRating=null;
  ratingChange=null;
  difficulty.disabled=false;
- evaluation={score:0,mate:false};
  lastMove=selected=null;
  failed=false;
  moves.replaceChildren();
