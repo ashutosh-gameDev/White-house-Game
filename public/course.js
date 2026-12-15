@@ -2,6 +2,7 @@ export const DAY=86400000;
 export const DT=1/60;
 const DYNAMIC_STAGE_DAY=20797; // 2026-12-10 UTC
 const TERRAIN_UPDATE_DAY=20800; // 2026-12-13 UTC
+const LONG_STAGE_DAY=20802; // 2026-12-15 UTC
 const mapLengths={compact:320,large:560,rally:800,expedition:1200};
 export const FINISH_GATE={postOffset:5.45,postWidth:.32,crossingOffset:.15};
 export const inputCodes='0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_';
@@ -368,7 +369,8 @@ const elevationTiles=["XD5UHx8fHx8fHylFWUgmH3VQIh8jOjwkIlGHhYCTWyQfHx8gSWJ0m4dZN
 function makeReferenceCourse(event){
  const landscapeSize=event.length;
  const refreshed=event.day>=TERRAIN_UPDATE_DAY;
- if(refreshed)event={...event,length:320};
+ const extended=event.day>=LONG_STAGE_DAY;
+ if(refreshed)event={...event,length:extended?800:320};
  const region=regions[event.region]??null;
  const random=mulberry32(event.seed^0x799853d1);
  const rotation=Math.floor(random()*4)*Math.PI/2;
@@ -392,7 +394,7 @@ function makeReferenceCourse(event){
  ];
  const design=routeDesigns.indexOf(event.layout);
  const {length}=event;
- const scale=landscapeSize/320,roadScale=length/320;
+ const roadScale=length/320;
  const straight=[[-43,44],[-42,17],[-40,-17],[-34,-41],[-16,-49],[6,-43],[17,-25],[15,2],[13,28],[23,44],[40,42],[49,25],[50,-5],[48,-42]];
  const traceSource=event.layout==='straight'?straight:traces[design<0?event.seed%3:design];
  const routePoints=[...traceSource];
@@ -404,8 +406,11 @@ function makeReferenceCourse(event){
   }
   routePoints.splice(furthest+1);
  }
+ const [firstX,firstZ]=routePoints[0], [lastX,lastZ]=routePoints.at(-1);
+ const routeScale=extended?660/Math.hypot(lastX-firstX,lastZ-firstZ):.84*roadScale;
+ const scale=Math.max(landscapeSize/320,extended?routeScale:0);
  const trace=routePoints.map(([u,v])=>{
-  const x=u*mirror*.84*roadScale,z=v*.84*roadScale;
+  const x=u*mirror*routeScale,z=v*routeScale;
   return [x*Math.cos(rotation)-z*Math.sin(rotation),x*Math.sin(rotation)+z*Math.cos(rotation)];
  });
  const curve=[];
@@ -414,8 +419,8 @@ function makeReferenceCourse(event){
   const a=trace[Math.max(0,i-1)],b=trace[i],c=trace[i+1],d=trace[Math.min(trace.length-1,i+2)];
   for(let sample=0;sample<12;sample++){
    const t=sample/12;
-   const straightWeight=refreshed&&Math.hypot(c[0]-b[0],c[1]-b[1])>=15
-    ?ease(clamp(Math.min(t,1-t)*4.5,0,1)):0;
+   const straightWeight=refreshed&&Math.hypot(c[0]-b[0],c[1]-b[1])>=(extended?48:15)
+    ?ease(clamp(Math.min(t,1-t)*(extended?6:4.5),0,1)):0;
    const x=lerp(cubic(a[0],b[0],c[0],d[0],t),lerp(b[0],c[0],t),straightWeight);
    const z=lerp(cubic(a[1],b[1],c[1],d[1],t),lerp(b[1],c[1],t),straightWeight);
    const previous=curve.at(-1);
@@ -479,8 +484,10 @@ function makeReferenceCourse(event){
   }
   return {distance:Math.sqrt(best),along:(index-7)*2,point:samples[index]};
  }
- const extent=Math.ceil(74*scale/2)*2;
- const grid={x:-extent,z:-extent,step:2,nx:extent+1,nz:extent+1};
+ const step=extended?4:2;
+ const extent=Math.ceil(74*scale/step)*step;
+ const size=2*extent/step+1;
+ const grid={x:-extent,z:-extent,step,nx:size,nz:size};
  const vertices=new Float32Array(grid.nx*grid.nz*3),facets=new Float32Array(grid.nx*grid.nz),indices=[];
  const inlet=frame(crossing);
  const coastPhase=((event.seed>>>8)%360)*Math.PI/180;
@@ -495,18 +502,23 @@ function makeReferenceCourse(event){
  const pondAngle=rotation+(random()-.5)*Math.PI,pondRadius=(47+random()*7)*scale;
  const pondX=Math.cos(pondAngle)*pondRadius,pondZ=Math.sin(pondAngle)*pondRadius;
  for(let j=0;j<grid.nz;j++)for(let i=0;i<grid.nx;i++){
-  const x=grid.x+i*2,z=grid.z+j*2,index=j*grid.nx+i;
+  const x=grid.x+i*step,z=grid.z+j*step,index=j*grid.nx+i;
   const {distance,along,point}=nearest(x,z),radius=Math.hypot(x,z);
   const u=clamp((x/scale+67)/134,0,1)*14.999,v=clamp((z/scale+67)/134,0,1)*14.999;
   const col=Math.floor(u),row=Math.floor(v);
   const l=row*16+col;
   const image=lerp(lerp(tile[l],tile[l+1],u-col),lerp(tile[l+16],tile[l+17],u-col),v-row)/255;
   const hill=(refreshed?2.8:6.5)+(image-.42)*(event.roughness??1.8);
+  // Wide rolling hills with a smaller second wave to break up the shape.
+  const hills=extended?(event.roughness??3)*(
+   1.6+1.1*Math.sin((x+z*.43)/37+coastPhase)*Math.cos((z-x*.29)/49)+
+   .45*Math.sin((x-z)/18+coastPhase)
+  )*ease(clamp((distance-10)/23,0,1)):0;
   const angle=Math.atan2(z,x)-coastPhase;
   const outline=(56+7*Math.sin(angle*3)+5*Math.cos(angle*5))*scale;
   const coastDistance=radius*Math.hypot(Math.cos(angle),Math.sin(angle)/coastAspect);
   const coast=refreshed?Math.min(Math.max(0,coastDistance-outline),Math.max(0,distance-12)):Math.max(0,radius-59*scale);
-  let height=lerp(point.y,hill,ease(clamp((distance-5)/17,0,1)))-coast*2.1;
+  let height=lerp(point.y,hill+hills,ease(clamp((distance-5)/17,0,1)))-coast*2.1;
   const dx=x-inlet.x,dz=z-inlet.z;
   const lateral=dx*inlet.nx+dz*inlet.nz;
   const channel=Math.abs(-dx*inlet.nz+dz*inlet.nx-2*Math.sin(lateral*.35));
@@ -561,7 +573,7 @@ function makeReferenceCourse(event){
   }
  }
  function heightAt(x,z){
-  const u=(x-grid.x)/2,v=(z-grid.z)/2,i=Math.floor(u),j=Math.floor(v);
+  const u=(x-grid.x)/step,v=(z-grid.z)/step,i=Math.floor(u),j=Math.floor(v);
   if(i<0||j<0||i>=grid.nx-1||j>=grid.nz-1)return -4;
   const a=j*grid.nx+i,b=a+1,c=a+grid.nx,d=c+1,fx=u-i,fz=v-j;
   const y=k=>vertices[k*3+1];
@@ -619,7 +631,7 @@ function makeReferenceCourse(event){
  }
  const checkpoints=Array.from({length:length/16},(_,i)=>frame(i*16));
  checkpoints.push(frame(length));
- return {event,region,dynamic:true,freeform:true,routeCheck,ford,jumpRamps,landscapeSize,routeLength:arclength,grid,vertices,facets,indices:Uint32Array.from(indices),
+ return {event,region,dynamic:true,freeform:true,routeCheck,ford,jumpRamps,landscapeSize:scale*320,routeLength:arclength,grid,vertices,facets,indices:Uint32Array.from(indices),
   route,at,frame,nearest,roadHeight,heightAt,checkpoints,gap,bridge,bridgePlanks,props,buildings,
   shortcuts:[],shortcutAt:()=>null,rampCenters:[],boostRamps:[],launchProfiles:[],
   spawn:{x:start.x,y:start.y+1.05,z:start.z,qy:Math.sin(start.yaw/2),qw:Math.cos(start.yaw/2)}};

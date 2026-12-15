@@ -104,7 +104,7 @@ function json(res,status,payload){
  res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});
  res.end(JSON.stringify(payload));
 }
-const savedFlights={glider:{seed:flightSeed,verify:verifyFlight,limit:MAX_TICKS},jelly:{seed:climbSeed,verify:verifyClimb,limit:MAX_INPUT_SIZE}};
+const savedFlights={glider:{storageKey:"glider-v2",seed:flightSeed,verify:verifyFlight,limit:MAX_TICKS},jelly:{seed:climbSeed,verify:verifyClimb,limit:MAX_INPUT_SIZE}};
 const publicFlight=(day,runs,id,seed)=>{
  const index=runs.findIndex(run=>run.id===id);
  return {
@@ -120,7 +120,7 @@ async function handleFlight(req,res,url,game){
  if(req.method==='GET'){
   if(cloud&&(!store.cached||store.cached.day!==day||store.cached.until<Date.now())){
    const entry={day,until:Date.now()+45_000};
-   entry.result=cloud.flightBoard(day,game).catch(error=>{
+   entry.result=cloud.flightBoard(day,store.storageKey??game).catch(error=>{
     if(store.cached===entry)store.cached=null;
     throw error;
    });
@@ -152,7 +152,7 @@ async function handleFlight(req,res,url,game){
  const record={id,name:name.trim(),inputs,country:normalizeCountry(country),distance};
  let rows;
  if(cloud){
-  rows=await cloud.saveFlight(day,record,game);
+  rows=await cloud.saveFlight(day,record,store.storageKey??game);
   store.cached=null;
  }else{
   const current=store.local.runs;

@@ -99,7 +99,7 @@ const surface=(color)=>new THREE.MeshLambertMaterial({color,flatShading:true});
 const glow=color=>new THREE.MeshBasicMaterial({color});
 const gray=[0x8b93a5,0xb5bdcc,0x626c81,0xd3d6db].map(surface);
 const ground=surface(0x30384a),black=surface(0x212c40);
-const cyan=glow(0x76efff),pink=glow(0xff54b8),violet=glow(0xbdb0ff);
+const cyan=glow(0x76efff),pink=glow(0xff54b8);
 const shell=surface(0xe1e9f4);
 const fragileEdge=new THREE.LineBasicMaterial({color:0xffa743,transparent:true,opacity:.85});
 const boxGeometry=new THREE.BoxGeometry(1,1,1);
@@ -360,8 +360,8 @@ const pointerDirections=new Map();
 const held=new Set();
 const left=el('left'),right=el('right');
 let x=0,velocity=0,distance=0,speed=0;
-let lives=0,slow=0,mode='ready',previous=0,visualTime=0,best=0;
-try{best=Math.max(0,Number(localStorage.getItem('space-glider-best'))||0);}catch{}
+let lives=0,mode='ready',previous=0,visualTime=0,best=0;
+try{best=Math.max(0,Number(localStorage.getItem('space-glider-best-v2'))||0);}catch{}
 el('best').textContent=best?'Best '+best+' m':'';
 function generateBlock(column,row){
  const center=column*blockWidth,ahead=row*blockDepth;
@@ -376,7 +376,7 @@ function generateBlock(column,row){
   object.add(new THREE.LineSegments(obstacleEdges[kind],item.fragile?fragileEdge:edgeMaterials[edge]));
  }
  const pickups=data.pickups.map(item=>{
-  const object=new THREE.Group(),material=item.kind==='shield'?cyan:violet;
+  const object=new THREE.Group(),material=cyan;
   mesh(object,sphereGeometry,material,0,0,0,.4,.57,.4);
   mesh(object,ringGeometry,material,0,0,0);
   object.position.set(item.x-center,1.95,ahead-item.forward);
@@ -405,7 +405,7 @@ function updateCity(){
 function updateHud(){
  el('distance').textContent=Math.floor(distance)+' m';
  el('speed').textContent=Math.round(speed*3.6)+' km/h';
- el('power').textContent=lives?'Shield':slow>0?'Slow time '+Math.ceil(slow)+' s':'—';
+ el('power').textContent=lives?'Shield':'—';
 }
 function reset(){
  world.clear();
@@ -421,7 +421,7 @@ function reset(){
  }
  opponents=[];
  inputLog=[];accumulator=0;lastDirection=rollDirection=bank=0;rollAge=1;
- x=velocity=distance=slow=lives=0;
+ x=velocity=distance=lives=0;
  speed=15;
  craft.position.set(0,1.95,0);
  craft.rotation.set(0,0,0);
@@ -430,7 +430,7 @@ function reset(){
 }
 const validReplay=record=>typeof record?.inputs==='string'&&/^[012]+$/.test(record.inputs);
 let personal=null;
-const flightKey=()=> 'space-glider-replay-v1-'+daily.day;
+const flightKey=()=> 'space-glider-replay-v2-'+daily.day;
 function loadPersonal(){
  personal=null;
  try{
@@ -499,7 +499,7 @@ function crash(){
  }
  if(result>best){
   best=result;
-  try{localStorage.setItem('space-glider-best',String(best));}catch{}
+  try{localStorage.setItem('space-glider-best-v2',String(best));}catch{}
  }
  el('heading').textContent='Flight over';
  el('message').textContent='You flew '+result+' m through the city.';
@@ -549,7 +549,7 @@ function advance(){
  lastDirection=direction;
  inputLog.push(String(direction+1));
  stepFlight(run,direction);
- ({x,velocity,distance,speed,lives,slow}=run);
+ ({x,velocity,distance,speed,lives}=run);
  for(const opponent of opponents){
   const code=opponent.inputs[run.ticks-1-opponent.delay];
   if(code!==undefined&&!opponent.state.done)stepFlight(opponent.state,Number(code)-1);
@@ -656,7 +656,7 @@ showScores.onclick=()=>{
  void refreshFlights().then(renderScores);
 };
 el('closeScores').onclick=hideScores;
-const flightBoardUrl='/api/glider?'+new URLSearchParams(driverId?{driver:driverId}:{});
+const flightBoardUrl='/api/glider?'+new URLSearchParams({course:'2',...(driverId?{driver:driverId}:{})});
 let submitted=0;
 let verifiedDistance=confirmedBest('glider',daily.day,driverId,-1);
 const pendingDistances=new Set();

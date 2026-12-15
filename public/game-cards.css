@@ -100,6 +100,6 @@
  radial-gradient(circle at 67% 74%,#fff 0 6%,transparent 7%),#1c2f44
 }
 
-.game-logo--chess .game-logo-mark::before{content:'♞';display:block;font:700 28px Georgia,serif;color:#ffe3a8}
+.game-logo--chess .game-logo-mark::before{content:'♛';display:block;font:700 28px Georgia,serif;color:#ffe3a8}
 
 .game-logo--parking .game-logo-mark::before{content:'P';font:900 27px system-ui;color:#befb91}

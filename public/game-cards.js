@@ -5,7 +5,7 @@ export const games=[
  {id:'jelly',title:'Pathru',href:'/pathru',board:'/api/jelly'},
  {id:'elastic',title:'Touch Red',href:'/touch-red',board:'/api/touch-red'},
  {id:'chess',title:'Chess',href:'/chess'},
- {id:'bagh-bakri',title:'Bagh Bakri',href:'/bagh-bakri'}
+ {id:'bagh-bakri',title:'Lion Chase',href:'/bagh-bakri'}
 ];
 
 if(location.pathname!=='/practice'){
