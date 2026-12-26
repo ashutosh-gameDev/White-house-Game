@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ocean Stack | White House Games</title><meta name="description" content="Fly a twin-thruster drone and stack cargo on a moving cargo ship.">
+<link rel="canonical" href="https://www.whitehousegames.com/highway-stack"><link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/highway-stack/game.css"></head>
+<body><main><nav><a href="/#games">← More games</a><button id="scores">Leaderboard</button></nav>
+<header><h1>Ocean Stack</h1><div class="stats"><span>Stack <strong id="count">0</strong></span><span>Time <strong id="time">600</strong>s</span></div></header>
+<section class="scene"><canvas id="highway" width="760" height="390" aria-label="Ocean with a cargo drone, supply boat and cargo ship"></canvas><output id="countdown" aria-live="polite" hidden></output>
+<div id="start-panel"><div><p>Pick up cargo from the supply boat or the water, then drop it onto the cargo ship. Your score is the number of crates still on deck.</p><button id="start">Start flight</button></div></div></section>
+<div class="controls"><button data-thruster="1">◀ Left thruster <kbd>A</kbd></button><button id="drop" type="button" disabled>Drop <kbd>↓ / S</kbd></button><button data-thruster="2">Right thruster ▶ <kbd>D</kbd></button></div>
+<p class="hint">Hold both to rise. Hold one to tilt and glide. Arrow keys also work.</p>
+<dialog id="board"><h2 id="heading">Leaderboard</h2><p id="result" role="status"></p><ol id="rankings"></ol><div class="actions"><button id="again" autofocus>Fly again <kbd>Enter</kbd></button><form method="dialog"><button>Close</button></form></div></dialog>
+</main><script type="module" src="/highway-stack/game.js"></script></body></html>

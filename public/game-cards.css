@@ -103,3 +103,7 @@
 .game-logo--chess .game-logo-mark::before{content:'♛';display:block;font:700 28px Georgia,serif;color:#ffe3a8}
 
 .game-logo--parking .game-logo-mark::before{content:'P';font:900 27px system-ui;color:#befb91}
+
+.game-logo--sand-tetris .game-logo-mark::before{content:'▦';font:700 28px Georgia,serif;color:#ffc260}
+
+.game-logo--highway-stack .game-logo-mark::before{content:'🚢';font-size:25px}

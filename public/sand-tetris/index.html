@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13151e">
+<title>Sand Tetris — Sandfall Arcade</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--bg:#13151e;--panel:#1b1e29;--border:#303443;--muted:#969bab;--text:#f2f1ed;--gold:#ffc260;--mint:#54d9c2;--coral:#ff795e;--board:clamp(280px,calc((100dvh - 206px)* .625),360px)}
+body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 50% 38%,#242332 0%,#171923 42%,#11131b 85%);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif} button{font:inherit;cursor:pointer;color:inherit} button:focus-visible{outline:2px solid var(--gold);outline-offset:3px} button:disabled{opacity:.45;cursor:default} svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round} .mono,.eyebrow,kbd,.value,.status{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}
+.topbar{height:70px;border-bottom:1px solid #2a2c39;background:#151720d9;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(18px,4vw,60px);gap:12px}.brand,.actions,.brandmark,.button,.board-head,.stat-row,.key-row,.next-item,.section-title,.footer,.touch-row{display:flex;align-items:center}.brand{gap:12px}.brandmark{width:38px;height:38px;display:grid;place-items:center;background:#262635;border:1px solid #3b3544;border-radius:10px}.brandmark svg{width:25px;height:25px;stroke:none}.brandname{font-weight:800;font-size:19px;letter-spacing:-.8px;line-height:1.15}.brandname span{color:var(--gold)}.brandtag{font-size:10px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;font-weight:650;margin-top:2px}.actions{gap:9px}.button{justify-content:center;gap:8px;border:1px solid var(--border);border-radius:9px;background:#222530;padding:9px 13px;font-size:13px;font-weight:650;min-height:38px}.button:hover,.key-button:hover{background:#303443;border-color:#505569}.icon-button{width:40px;padding:8px}.button svg{width:17px;height:17px}
+.stage{display:grid;grid-template-columns:200px var(--board) 200px;gap:24px;justify-content:center;align-items:start;margin:0 auto;padding:25px 20px 18px}.rail{display:flex;flex-direction:column;gap:13px;padding-top:2px}.eyebrow,.section-title,.status{font-size:10px;letter-spacing:1.6px;text-transform:uppercase;font-weight:700}.eyebrow{color:#a9a6b7;margin:0 0 1px 2px}.panel{border:1px solid var(--border);border-radius:15px;background:linear-gradient(145deg,#20232f,#1a1c26);padding:16px;box-shadow:0 8px 24px #0002}.section-title{color:var(--muted);gap:8px;margin:0 0 12px}.section-title svg{width:15px;height:15px}.score-panel{position:relative;overflow:hidden;padding:18px 16px}.score-panel:after{content:"";position:absolute;left:0;bottom:0;width:100%;height:3px;background:linear-gradient(90deg,var(--gold),var(--coral),#a68aff)}.score-panel .section-title{color:var(--gold)}.value{font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums}.score{font-size:31px;line-height:1.15;color:#fff1d4}.best{font-size:11px;color:var(--muted);margin-top:10px}.best strong{color:#d8d6df}.stat-row{justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--border);font-size:13px;color:#b9bcc9}.stat-row:first-child{padding-top:0}.stat-row:last-child{padding-bottom:0;border-bottom:0}.stat-row .value{font-size:20px;color:var(--text)}.stat-row .stat-icon{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:8px;background:var(--mint)}.stat-row:nth-child(2) .stat-icon{background:#aa91ff}.hint{font-size:13px;line-height:1.55;color:#b6b8c6;margin:0}.hint strong{color:#f1e9d8}.palette{display:flex;gap:5px;margin-top:14px}.palette i{height:8px;border-radius:3px;flex:1}.small-label{font-size:11px;color:var(--muted);margin-top:10px;line-height:1.4}
+.cabinet{min-width:0}.board-head{height:36px;justify-content:space-between;gap:8px;padding:0 3px 9px}.board-head .eyebrow{color:#c5c4d0}.status{display:flex;align-items:center;gap:7px;color:#a9a8b6;letter-spacing:1px;font-size:10px}.status i{width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 9px #ffc26088}.status.playing i{background:var(--mint);box-shadow:0 0 9px #54d9c288}.frame{position:relative;border:1px solid #464452;border-radius:16px;padding:6px;background:linear-gradient(145deg,#353341,#222430 50%,#333240);box-shadow:0 18px 45px #0005,0 0 0 1px #11131b inset;overflow:hidden}.screen{position:relative;overflow:hidden;border:1px solid #3a3945;border-radius:10px;background:#161821;aspect-ratio:60/96}.screen canvas{display:block;width:100%;height:100%;image-rendering:pixelated;touch-action:manipulation}.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;padding:15px}.overlay[hidden]{display:none}.overlay-card{pointer-events:auto;width:min(88%,260px);padding:19px 17px 17px;text-align:center;background:#1b1c28f2;border:1px solid #4c4652;border-radius:15px;box-shadow:0 12px 30px #0006;backdrop-filter:blur(8px)}.overlay-card .eyebrow{color:var(--gold);font-size:9px;letter-spacing:2px}.overlay-card h1,.overlay-card h2{font-size:clamp(23px,3vw,29px);letter-spacing:-1.4px;line-height:1.1;margin:7px 0 6px}.overlay-card p{margin:0 0 14px;color:#b8b8c7;font-size:12px;line-height:1.45}.primary{background:var(--gold);color:#241b12;border-color:#ffd48b;font-weight:800;width:100%;min-height:42px;box-shadow:0 3px 0 #ad7031}.primary:hover{background:#ffd58a;color:#241b12;border-color:#ffe1a8}.board-foot{display:flex;align-items:center;justify-content:space-between;padding:10px 2px 0;gap:6px}.board-foot .button{min-height:32px;padding:6px 10px;font-size:11px}.board-foot .button svg{width:14px;height:14px}.board-foot .mono{font-size:10px;color:#8c8b9b;letter-spacing:.6px}
+.next-item{border:1px solid #343746;background:#171a24;border-radius:9px;justify-content:center;height:61px;position:relative}.next-item:first-of-type{height:77px;border-color:#4e4550;background:#211f2b}.next-stack{display:grid;gap:8px}.next-item canvas{width:104px;height:50px;image-rendering:pixelated}.next-item:first-child canvas{width:120px;height:61px}.next-index{position:absolute;left:8px;top:7px;color:#777b8e;font-size:9px;font-family:ui-monospace,monospace}.key-list{display:grid;gap:9px}.key-row{justify-content:space-between;font-size:12px;color:#c5c6d1;gap:6px}.key-group{display:flex;gap:4px}kbd{border:1px solid #454958;border-bottom:2px solid #505466;background:#292d3a;border-radius:5px;min-width:24px;padding:3px 5px;text-align:center;color:#eeeef3;font-size:11px;line-height:16px}.touch-controls{display:grid;gap:6px;margin-top:15px;padding-top:13px;border-top:1px solid var(--border)}.touch-row{gap:5px}.key-button{flex:1;min-height:35px;border:1px solid #414553;border-radius:7px;background:#292d39;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}.key-button svg{width:18px;height:18px}.drop-button{display:flex;gap:6px;justify-content:center;font-size:11px;font-weight:700;min-height:32px}.footer{justify-content:center;color:#717587;font-size:11px;padding:4px 12px 16px;gap:7px}.footer i{width:4px;height:4px;background:#77788a;border-radius:50%}
+dialog{border:1px solid #444655;background:#20232e;color:var(--text);border-radius:17px;padding:22px;width:min(420px,calc(100% - 32px));box-shadow:0 20px 70px #0008}dialog::backdrop{background:#090a12aa;backdrop-filter:blur(3px)}dialog h2{margin:0 0 10px;letter-spacing:-.8px}dialog p,dialog li{color:#c0c1cf;font-size:14px;line-height:1.55}dialog ol{padding-left:21px}dialog .button{margin-top:12px}.dialog-actions{display:flex;gap:8px}.dialog-actions .primary{width:auto;box-shadow:none}
+@media(max-width:850px){.stage{grid-template-columns:165px var(--board) 165px;gap:14px}.panel{padding:12px}.score{font-size:25px}}@media(max-width:680px){:root{--board:min(360px,calc(100vw - 32px))}.topbar{height:59px;padding:0 14px}.brandmark{width:33px;height:33px}.brandname{font-size:16px}.brandtag{font-size:8px}.actions{gap:5px}.actions .button{padding:7px 9px;min-height:34px}.actions .icon-button{width:34px}.stage{display:flex;flex-direction:column;align-items:center;padding:12px 12px 10px;gap:12px}.cabinet{order:0;width:var(--board)}.left-rail{order:1;width:var(--board);display:grid;grid-template-columns:1fr 1fr;gap:8px}.left-rail>.eyebrow,.left-rail>.tip-panel{display:none}.right-rail{order:2;width:var(--board);display:grid;grid-template-columns:1fr 1fr;gap:8px}.right-rail>.eyebrow{display:none}.board-head{height:27px;padding-bottom:5px}.score{font-size:24px}.footer{display:none}.key-list{gap:5px}.touch-controls{margin-top:9px;padding-top:8px}.key-button{min-height:34px}.next-item,.next-item:first-child{height:47px}.next-item canvas,.next-item:first-child canvas{width:90px;height:40px}.next-stack{gap:5px}}@media(max-width:380px){.help-label{display:none}.right-rail{grid-template-columns:1fr 1fr}.key-row{font-size:11px}}
+.mini-score{display:none}
+@media(max-width:680px){
+  :root{--board:min(360px,calc(100vw - 32px),max(245px,calc((100dvh - 250px)* .625)))}
+  .board-head .mini-score{display:block;margin-left:auto;color:var(--gold);font-size:11px;font-weight:700}
+  .cabinet>.touch-controls{margin-top:8px;padding-top:8px;gap:7px}
+  .cabinet>.touch-controls .key-button{min-height:44px}
+  .cabinet>.touch-controls .drop-button{min-height:38px}
+  .right-rail{display:block}
+  .right-rail .controls-panel{display:none}
+  .right-rail .next-stack{grid-template-columns:repeat(3,1fr)}
+  .right-rail .next-item,.right-rail .next-item:first-child{height:54px}
+}
+</style>
+<meta name="description" content="Play Sand Tetris. Drop blocks that crumble into sand and connect matching colors across the board."><link rel="canonical" href="https://www.whitehousegames.com/sand-tetris"><link rel="icon" href="/favicon.png" type="image/png"></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+<symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3zM16 9a4 4 0 0 1 0 6M18 5a9 9 0 0 1 0 14"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3zM16 9l5 6m0-6-5 6"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1.5 1-1.5 1.5-1.5 3m0 3h.01"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></symbol>
+<symbol id="i-score" viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M4 6l7 6-7 6m8-12 7 6-7 6"/></symbol>
+<symbol id="i-keys" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M8 16h8"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol><symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></symbol><symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 20h16"/></symbol>
+</svg>
+<header class="topbar"><div class="brand"><div class="brandmark" aria-hidden="true"><svg viewBox="0 0 28 28"><g fill="#ffc260"><rect x="1" y="3" width="8" height="8" rx="1"/><rect x="10" y="3" width="8" height="8" rx="1"/><rect x="19" y="3" width="8" height="8" rx="1"/></g><rect x="10" y="12" width="8" height="8" rx="1" fill="#ff795e"/><rect x="19" y="12" width="8" height="8" rx="1" fill="#54d9c2"/><rect x="19" y="21" width="8" height="6" rx="1" fill="#a98bff"/></svg></div><div><div class="brandname">Sand <span>Tetris</span></div><div class="brandtag">Sandfall Arcade</div></div></div><div class="actions"><a class="button" style="text-decoration:none" href="/#games">More games</a><button class="button" id="helpBtn"><svg><use href="#i-help"/></svg><span class="help-label">How to play</span></button><button class="button icon-button" id="soundBtn" aria-label="Mute sound" title="Toggle sound"><svg><use id="soundIcon" href="#i-sound"/></svg></button></div></header>
+<main class="stage">
+<aside class="rail left-rail"><div class="eyebrow">Session</div><section class="panel score-panel"><div class="section-title"><svg><use href="#i-score"/></svg>Score</div><div id="score" class="value score">0</div><div class="best">Best <strong id="best">0</strong></div></section><section class="panel"><div class="section-title"><svg><use href="#i-layers"/></svg>Progress</div><div class="stat-row"><span><i class="stat-icon"></i>Level</span><span class="value" id="level">1</span></div><div class="stat-row"><span><i class="stat-icon"></i>Paths</span><span class="value" id="paths">0</span></div></section><section class="panel tip-panel"><div class="section-title">The objective</div><p class="hint">Turn falling blocks into sand. Connect one color from <strong>left to right</strong> to clear it.</p><div class="palette" aria-hidden="true"><i style="background:#ff795e"></i><i style="background:#ffc260"></i><i style="background:#54d9c2"></i><i style="background:#a98bff"></i></div></section></aside>
+<section class="cabinet" aria-label="Sand Tetris game"><div class="board-head"><span class="eyebrow">Playfield</span><span class="status" id="status"><i></i><span id="statusText">Ready</span></span></div><div class="frame"><div class="screen"><canvas id="game" width="600" height="960" aria-label="Sand Tetris playfield"></canvas><div class="overlay" id="overlay"><div class="overlay-card"><div class="eyebrow" id="overlayTag">Sandfall Arcade</div><h1 id="overlayTitle">Ready to pour?</h1><p id="overlayText">Build a color path across the playfield.</p><button class="button primary" id="overlayBtn"><svg><use href="#i-play"/></svg><span id="overlayAction">Start game</span></button></div></div></div></div><div class="board-foot"><span class="mono">SAND MODE</span><div class="actions"><button class="button" id="pauseBtn" disabled><svg><use id="pauseIcon" href="#i-pause"/></svg><span id="pauseLabel">Pause</span></button><button class="button" id="restartBtn" title="Restart game"><svg><use href="#i-reset"/></svg>Restart</button></div></div></section>
+<aside class="rail right-rail"><div class="eyebrow">Game tools</div><section class="panel"><div class="section-title"><svg><use href="#i-next"/></svg>Up next</div><div class="next-stack"><div class="next-item"><span class="next-index">01</span><canvas id="next0" width="180" height="90"></canvas></div><div class="next-item"><span class="next-index">02</span><canvas id="next1" width="180" height="90"></canvas></div><div class="next-item"><span class="next-index">03</span><canvas id="next2" width="180" height="90"></canvas></div></div></section><section class="panel"><div class="section-title"><svg><use href="#i-keys"/></svg>Controls</div><div class="key-list"><div class="key-row"><span>Move</span><span class="key-group"><kbd>←</kbd><kbd>→</kbd></span></div><div class="key-row"><span>Rotate</span><kbd>↑</kbd></div><div class="key-row"><span>Soft drop</span><kbd>↓</kbd></div><div class="key-row"><span>Hard drop</span><kbd>Space</kbd></div><div class="key-row"><span>Pause</span><kbd>P</kbd></div></div><div class="touch-controls" aria-label="Game controls"><div class="touch-row"><button class="key-button" data-action="left" aria-label="Move left"><svg><use href="#i-left"/></svg></button><button class="key-button" data-action="rotate" aria-label="Rotate"><svg><use href="#i-rotate"/></svg></button><button class="key-button" data-action="right" aria-label="Move right"><svg><use href="#i-right"/></svg></button><button class="key-button" data-action="down" aria-label="Soft drop"><svg><use href="#i-down"/></svg></button></div><button class="key-button drop-button" data-action="drop"><svg><use href="#i-drop"/></svg>Hard drop</button></div></section></aside>
+</main><footer class="footer">Sandfall Arcade <i></i> Classic sand puzzle</footer>
+<dialog id="helpDialog"><h2>How to play</h2><ol><li>Move and rotate falling pieces into position.</li><li>When a piece lands, it breaks into loose sand that flows downward.</li><li>Connect grains of the same color from the left edge to the right edge. Connected paths clear and earn points.</li><li>Keep the pile below the top. Every four cleared paths raises the level and speeds up the pieces.</li></ol><p>Use the arrow keys to move, rotate, and soft drop. Press Space to hard drop and P to pause. On a touchscreen, use the buttons beside or below the playfield.</p><button class="button primary" id="closeHelp">Got it</button></dialog>
+<dialog id="restartDialog"><h2>Restart game?</h2><p>Your current score and playfield will be reset.</p><div class="dialog-actions"><button class="button primary" id="confirmRestart">Restart</button><button class="button" id="cancelRestart">Cancel</button></div></dialog>
+<script>
+(() => {
+  "use strict";
+  const W = 60, H = 96, U = 6, PX = 10;
+  const COLORS = [
+    null,
+    ["#ff795e","#ff9d82","#db5948"],
+    ["#ffc260","#ffdc93","#df983e"],
+    ["#54d9c2","#94f0dd","#32ac9e"],
+    ["#a98bff","#cbb8ff","#8464dc"]
+  ];
+  const SHAPES = [
+    [[0,0],[1,0],[2,0],[3,0]],
+    [[0,0],[1,0],[0,1],[1,1]],
+    [[0,0],[1,0],[2,0],[1,1]],
+    [[1,0],[2,0],[0,1],[1,1]],
+    [[0,0],[1,0],[1,1],[2,1]],
+    [[0,0],[0,1],[1,1],[2,1]],
+    [[2,0],[0,1],[1,1],[2,1]]
+  ];
+  const rotations = SHAPES.map(base => {
+    const result = [];
+    let shape = base;
+    for (let r = 0; r < 4; r++) {
+      result.push(shape);
+      const turned = shape.map(([x,y]) => [-y,x]);
+      const minX = Math.min(...turned.map(p => p[0]));
+      const minY = Math.min(...turned.map(p => p[1]));
+      shape = turned.map(([x,y]) => [x-minX,y-minY]);
+    }
+    return result;
+  });
+  const $ = id => document.getElementById(id);
+  const canvas = $("game"), ctx = canvas.getContext("2d");
+  const background = document.createElement("canvas");
+  const sandLayer = document.createElement("canvas");
+  background.width = sandLayer.width = W * PX;
+  background.height = sandLayer.height = H * PX;
+  const bg = background.getContext("2d"), sandCtx = sandLayer.getContext("2d");
+  const grid = new Uint8Array(W * H);
+  const activeMask = new Uint8Array(W * H);
+  const visited = new Uint8Array(W * H);
+  const flood = new Int32Array(W * H);
+  const sprites = new Map();
+  let state = "ready", current = null, queue = [], bag = [], clearing = null;
+  let score = 0, best = readNumber("sandfall-best"), paths = 0, level = 1;
+  let sound = readNumber("sandfall-muted") === 0, audioCtx = null;
+  let fallAcc = 0, physicsAcc = 0, lastTime = 0, dirty = true, modalResume = false, needsRender = true;
+  let demoPiece = { type: 2, color: 2, rot: 0, x: 21, y: 17 };
+  let previewQueue = [{type:0,color:3,rot:0},{type:5,color:1,rot:0},{type:3,color:4,rot:0}];
+
+  function readNumber(key) {
+    try { return Math.max(0, Number(localStorage.getItem(key)) || 0); } catch (_) { return 0; }
+  }
+  function save(key, value) {
+    try { localStorage.setItem(key, String(value)); } catch (_) {}
+  }
+  function beep(freq, duration = .065, volume = .035) {
+    if (!sound) return;
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      if (!audioCtx) audioCtx = new Audio();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + duration);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + duration);
+    } catch (_) {}
+  }
+  function hash(x, y, c) {
+    let n = Math.imul(x + 11, 374761393) ^ Math.imul(y + 19, 668265263) ^ Math.imul(c + 3, 1274126177);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return (n ^ (n >>> 16)) >>> 0;
+  }
+  function grain(context, x, y, color, seed) {
+    const palette = COLORS[color], h = hash(x + seed*37, y, color);
+    const a = x * PX, b = y * PX;
+    context.fillStyle = h % 7 === 0 ? palette[2] : palette[0];
+    context.fillRect(a, b, PX, PX);
+    if (h % 3 !== 0) {
+      context.fillStyle = palette[1];
+      context.fillRect(a + (h % 4), b + 1, 3, 2);
+    }
+    if (h % 4 === 0) {
+      context.fillStyle = palette[2];
+      context.fillRect(a + 7, b + 7, 2, 2);
+    }
+  }
+  function drawBackground() {
+    bg.fillStyle = "#171923"; bg.fillRect(0,0,W*PX,H*PX);
+    for (let y=0; y<H; y++) for (let x=0; x<W; x++) {
+      if (hash(x,y,0) % 21 === 0) {
+        bg.fillStyle = "#242632"; bg.fillRect(x*PX+4,y*PX+4,2,2);
+      }
+    }
+    bg.lineWidth = 1; bg.strokeStyle = "#2b2c38"; bg.beginPath();
+    for (let x=0; x<=W; x+=U) { bg.moveTo(x*PX+.5,0); bg.lineTo(x*PX+.5,H*PX); }
+    for (let y=0; y<=H; y+=U) { bg.moveTo(0,y*PX+.5); bg.lineTo(W*PX,y*PX+.5); }
+    bg.stroke();
+    for (let y=0; y<H; y+=U) {
+      bg.fillStyle = y % (U*2) === 0 ? "#62505a" : "#413745";
+      bg.fillRect(0,y*PX+3,4,8); bg.fillRect(W*PX-4,y*PX+3,4,8);
+    }
+  }
+  function shapeOf(p) { return rotations[p.type][p.rot]; }
+  function bounds(p) {
+    const s = shapeOf(p);
+    return [Math.max(...s.map(v=>v[0]))+1, Math.max(...s.map(v=>v[1]))+1];
+  }
+  function fits(p, x, y, rot = p.rot) {
+    for (const [tx,ty] of rotations[p.type][rot]) {
+      const left = x+tx*U, top = y+ty*U;
+      if (left < 0 || top < 0 || left+U > W || top+U > H) return false;
+      for (let gy=top; gy<top+U; gy++) for (let gx=left; gx<left+U; gx++) {
+        if (grid[gy*W+gx]) return false;
+      }
+    }
+    return true;
+  }
+  function landing(p) {
+    let y = p.y;
+    while (fits(p,p.x,y+1)) y++;
+    return y;
+  }
+  function sprite(p) {
+    const key = p.type + ":" + p.rot + ":" + p.color;
+    if (sprites.has(key)) return sprites.get(key);
+    const [bw,bh] = bounds(p);
+    const c = document.createElement("canvas");
+    c.width=bw*U*PX; c.height=bh*U*PX;
+    const g = c.getContext("2d");
+    for (const [tx,ty] of shapeOf(p)) {
+      for (let y=0;y<U;y++) for (let x=0;x<U;x++) grain(g,tx*U+x,ty*U+y,p.color,p.type+1);
+    }
+    g.strokeStyle = COLORS[p.color][2]; g.lineWidth = 2;
+    for (const [tx,ty] of shapeOf(p)) {
+      g.strokeRect(tx*U*PX+1,ty*U*PX+1,U*PX-2,U*PX-2);
+    }
+    sprites.set(key,c); return c;
+  }
+  function drawPiece(p) {
+    ctx.drawImage(sprite(p),p.x*PX,p.y*PX);
+  }
+  function ghost(p, y) {
+    if (y === p.y) return;
+    const s = shapeOf(p), set = new Set(s.map(([x,ty])=>x+","+ty));
+    const size=U*PX;
+    ctx.save(); ctx.strokeStyle=COLORS[p.color][0]; ctx.globalAlpha=.52;
+    ctx.lineWidth=2; ctx.setLineDash([6,5]); ctx.beginPath();
+    for (const [tx,ty] of s) {
+      const x=(p.x+tx*U)*PX, top=(y+ty*U)*PX;
+      if (!set.has((tx-1)+","+ty)) {ctx.moveTo(x,top);ctx.lineTo(x,top+size);}
+      if (!set.has((tx+1)+","+ty)) {ctx.moveTo(x+size,top);ctx.lineTo(x+size,top+size);}
+      if (!set.has(tx+","+(ty-1))) {ctx.moveTo(x,top);ctx.lineTo(x+size,top);}
+      if (!set.has(tx+","+(ty+1))) {ctx.moveTo(x,top+size);ctx.lineTo(x+size,top+size);}
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  function drawSand() {
+    if (!dirty) return;
+    sandCtx.clearRect(0,0,W*PX,H*PX);
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+      const color=grid[y*W+x];
+      if (color) grain(sandCtx,x,y,color,0);
+    }
+    dirty=false;
+  }
+  function render() {
+    drawSand();
+    ctx.drawImage(background,0,0); ctx.drawImage(sandLayer,0,0);
+    const p = state === "ready" ? demoPiece : current;
+    if (p && state !== "over") {
+      if (state !== "ready") ghost(p,landing(p));
+      drawPiece(p);
+    }
+    if (clearing) {
+      ctx.save(); ctx.fillStyle = "rgba(255,255,230,"+(0.35+0.3*Math.sin(clearing.time*45))+")";
+      for (const i of clearing.cells) ctx.fillRect((i%W)*PX,Math.floor(i/W)*PX,PX,PX);
+      ctx.restore();
+    }
+  }
+  function makeDemo() {
+    grid.fill(0);
+    for (let x=0;x<W;x++) {
+      const surface=H-20-Math.round(6*Math.sin(x*.14)+4*Math.cos(x*.25));
+      for (let y=surface;y<H;y++) {
+        const band = Math.floor((y-(H-20) + 7*Math.sin(x*.11) + x*.20)/6);
+        grid[y*W+x] = [3,2,1,4,3,2][(band%6+6)%6];
+      }
+    }
+    for (let x=0;x<W;x++) {
+      const surface=H-20-Math.round(6*Math.sin(x*.14)+4*Math.cos(x*.25));
+      for (let j=1;j<=3;j++) {
+        if (hash(x,j,2)%5===0) grid[(surface-j)*W+x] = [1,2,3,4][hash(x,j,3)%4];
+      }
+    }
+    dirty=true;
+  }
+  function nextPiece() {
+    if (!bag.length) {
+      bag=[0,1,2,3,4,5,6];
+      for (let i=bag.length-1;i>0;i--) {
+        const j=Math.floor(Math.random()*(i+1)); [bag[i],bag[j]]=[bag[j],bag[i]];
+      }
+    }
+    return {type:bag.pop(),color:1+Math.floor(Math.random()*4),rot:0};
+  }
+  function fillQueue() { while (queue.length<3) queue.push(nextPiece()); }
+  function spawn() {
+    fillQueue();
+    const p = {...queue.shift()};
+    fillQueue();
+    p.x = Math.floor((W-bounds(p)[0]*U)/(2*U))*U; p.y=0;
+    if (!fits(p,p.x,p.y)) { current=null; endGame(); return; }
+    current=p; fallAcc=0;
+    drawPreviews();
+  }
+  function drawPreviews() {
+    const list=state === "ready" ? previewQueue : queue;
+    for (let i=0;i<3;i++) {
+      const c=$("next"+i), g=c.getContext("2d"); g.clearRect(0,0,c.width,c.height);
+      if (!list[i]) continue;
+      const pic=sprite(list[i]);
+      const scale=Math.min((c.width-22)/pic.width,(c.height-16)/pic.height, .8);
+      const w=pic.width*scale, h=pic.height*scale;
+      g.imageSmoothingEnabled=false;
+      g.drawImage(pic,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
+    }
+  }
+  function updateStats() {
+    $("score").textContent=score.toLocaleString();
+    $("best").textContent=best.toLocaleString();
+    $("level").textContent=level;
+    $("paths").textContent=paths;
+    $("miniScore").textContent=score.toLocaleString()+" PTS";
+  }
+  function addScore(n) {
+    score+=n;
+    if (score>best) { best=score; save("sandfall-best",best); }
+    updateStats();
+  }
+  function setState(s) {
+    state=s; needsRender=true;
+    $("statusText").textContent={ready:"Ready",playing:"Playing",paused:"Paused",over:"Game over"}[s];
+    $("status").classList.toggle("playing",s==="playing");
+    $("pauseBtn").disabled = s==="ready" || s==="over";
+    $("pauseLabel").textContent=s==="paused" ? "Resume" : "Pause";
+    $("pauseIcon").setAttribute("href",s==="paused" ? "#i-play" : "#i-pause");
+    $("overlay").hidden=s==="playing";
+    if (s==="ready") {
+      $("overlayTag").textContent="Sandfall Arcade";
+      $("overlayTitle").textContent="Ready to pour?";
+      $("overlayText").textContent="Build a color path across the playfield.";
+      $("overlayAction").textContent="Start game";
+    } else if (s==="paused") {
+      $("overlayTag").textContent="Game paused";
+      $("overlayTitle").textContent="Take a breather";
+      $("overlayText").textContent="Your playfield is right where you left it.";
+      $("overlayAction").textContent="Resume game";
+    } else if (s==="over") {
+      $("overlayTag").textContent="Game over";
+      $("overlayTitle").textContent="Sand settled";
+      $("overlayText").textContent="Final score: "+score.toLocaleString()+". Ready for another round?";
+      $("overlayAction").textContent="Play again";
+    }
+  }
+  function startGame() {
+    grid.fill(0); dirty=true; current=null; queue=[]; bag=[]; clearing=null;
+    score=0; paths=0; level=1; fallAcc=0; physicsAcc=0; lastTime=0;
+    setState("playing"); updateStats(); spawn(); beep(420,.11);
+  }
+  function endGame() { setState("over"); beep(155,.25); }
+  function togglePause() {
+    if (state==="playing") { setState("paused"); beep(250); }
+    else if (state==="paused") { setState("playing"); lastTime=0; beep(400); }
+  }
+  function lockPiece() {
+    if (!current) return;
+    for (const [tx,ty] of shapeOf(current)) {
+      for (let y=0;y<U;y++) for (let x=0;x<U;x++) {
+        grid[(current.y+ty*U+y)*W+current.x+tx*U+x]=current.color;
+      }
+    }
+    dirty=true; current=null; addScore(10); beep(220,.045); spawn();
+  }
+  function move(dx) {
+    if (!current) return;
+    const x=current.x+dx*U;
+    if (fits(current,x,current.y)) {current.x=x; beep(330,.035,.022);}
+  }
+  function rotate() {
+    if (!current) return;
+    const r=(current.rot+1)%4;
+    const oldWidth=bounds(current)[0];
+    const newWidth=bounds({...current,rot:r})[0];
+    const centerX=Math.round((current.x+(oldWidth-newWidth)*U/2)/U)*U;
+    for (const dy of [0,-U,-2*U]) for (const dx of [0,-U,U,-2*U,2*U]) {
+      const x=centerX+dx,y=current.y+dy;
+      if (fits(current,x,y,r)) {
+        current.x=x; current.y=y; current.rot=r; beep(470,.06); return;
+      }
+    }
+  }
+  function hardDrop() {
+    if (!current) return;
+    const y=landing(current);
+    addScore(Math.floor((y-current.y)/U)*2);
+    current.y=y; lockPiece(); beep(180,.08);
+  }
+  function softDrop() {
+    if (!current) return;
+    if (fits(current,current.x,current.y+1)) {
+      current.y++; if (current.y%U===0) addScore(1);
+    } else lockPiece();
+  }
+  function markActive() {
+    activeMask.fill(0);
+    if (!current) return;
+    for (const [tx,ty] of shapeOf(current)) {
+      for (let y=0;y<U;y++) for (let x=0;x<U;x++) {
+        activeMask[(current.y+ty*U+y)*W+current.x+tx*U+x]=1;
+      }
+    }
+  }
+  function physics() {
+    markActive();
+    let moved=false;
+    for (let y=H-2;y>=0;y--) {
+      const reverse=Math.random()<.5;
+      for (let j=0;j<W;j++) {
+        const x=reverse ? W-1-j : j, i=y*W+x, color=grid[i];
+        if (!color) continue;
+        const below=i+W;
+        let dest=-1;
+        if (!grid[below] && !activeMask[below]) dest=below;
+        else {
+          const dir=Math.random()<.5 ? -1 : 1;
+          for (const d of [dir,-dir]) {
+            if (x+d>=0 && x+d<W && !grid[below+d] && !activeMask[below+d]) {dest=below+d;break;}
+          }
+        }
+        if (dest>=0) {grid[dest]=color;grid[i]=0;moved=true;}
+      }
+    }
+    if (moved) dirty=true;
+    return moved;
+  }
+  function findPaths() {
+    visited.fill(0);
+    const cells=[];
+    for (let y=0;y<H;y++) {
+      const start=y*W, color=grid[start];
+      if (!color || visited[start]) continue;
+      let head=0,tail=1,right=false;
+      flood[0]=start; visited[start]=1;
+      while (head<tail) {
+        const i=flood[head++], x=i%W;
+        if (x===W-1) right=true;
+        const neighbors=[];
+        if (x>0) neighbors.push(i-1);
+        if (x<W-1) neighbors.push(i+1);
+        if (i>=W) neighbors.push(i-W);
+        if (i<W*(H-1)) neighbors.push(i+W);
+        for (const n of neighbors) {
+          if (!visited[n] && grid[n]===color) {visited[n]=1;flood[tail++]=n;}
+        }
+      }
+      if (right) cells.push({indices:Array.from(flood.subarray(0,tail))});
+    }
+    if (!cells.length) return null;
+    return {cells:cells.flatMap(c=>c.indices),count:cells.length,time:0};
+  }
+  function finishClear() {
+    const n=clearing.cells.length, count=clearing.count;
+    for (const i of clearing.cells) grid[i]=0;
+    dirty=true; paths+=count; level=1+Math.floor(paths/4);
+    addScore((100*count+n*2)*level); clearing=null; beep(760,.18);
+  }
+  function action(name) {
+    if (state!=="playing" || clearing) return;
+    if (name==="left") move(-1);
+    else if (name==="right") move(1);
+    else if (name==="rotate") rotate();
+    else if (name==="drop") hardDrop();
+    else if (name==="down") softDrop();
+  }
+  function frame(time) {
+    const dt=lastTime ? Math.min(.05,(time-lastTime)/1000) : 0;
+    lastTime=time;
+    if (state==="playing") {
+      if (clearing) {
+        clearing.time+=dt;
+        if (clearing.time>=.32) finishClear();
+      } else {
+        fallAcc+=dt*Math.min(36,7.5*Math.pow(1.17,level-1));
+        while (fallAcc>=1 && current && state==="playing") {
+          fallAcc--;
+          if (fits(current,current.x,current.y+1)) current.y++;
+          else lockPiece();
+        }
+        physicsAcc+=dt;
+        while (physicsAcc>=.035 && !clearing && state==="playing") {
+          physicsAcc-=.035;
+          const moved=physics();
+          if (moved || dirty) clearing=findPaths();
+        }
+      }
+    }
+    if (state==="playing" || needsRender) { render(); needsRender=false; }
+    requestAnimationFrame(frame);
+  }
+
+  $("overlayBtn").addEventListener("click", () => {
+    $("overlayBtn").blur();
+    if (state==="paused") togglePause(); else if (state==="ready" || state==="over") startGame();
+  });
+  $("pauseBtn").addEventListener("click", () => { $("pauseBtn").blur(); togglePause(); });
+  function openDialog(dialog) {
+    modalResume=state==="playing";
+    if (modalResume) togglePause();
+    dialog.showModal();
+  }
+  function onDialogClose() {
+    if (modalResume && state==="paused") togglePause();
+    modalResume=false;
+  }
+  $("helpBtn").addEventListener("click",()=>openDialog($("helpDialog")));
+  $("closeHelp").addEventListener("click",()=>$("helpDialog").close());
+  $("helpDialog").addEventListener("close",onDialogClose);
+  $("restartBtn").addEventListener("click",()=>{
+    $("restartBtn").blur();
+    if (state==="ready" || state==="over") startGame();
+    else openDialog($("restartDialog"));
+  });
+  $("cancelRestart").addEventListener("click",()=>$("restartDialog").close());
+  $("confirmRestart").addEventListener("click",()=>{
+    modalResume=false; $("restartDialog").close(); startGame();
+  });
+  $("restartDialog").addEventListener("close",onDialogClose);
+  function updateSound() {
+    $("soundIcon").setAttribute("href",sound ? "#i-sound" : "#i-mute");
+    $("soundBtn").setAttribute("aria-label",sound ? "Mute sound" : "Enable sound");
+    $("soundBtn").title=sound ? "Mute sound" : "Enable sound";
+  }
+  $("soundBtn").addEventListener("click",()=>{
+    sound=!sound; save("sandfall-muted",sound ? 0 : 1); updateSound();
+    if (sound) beep(520,.08);
+    $("soundBtn").blur();
+  });
+  document.addEventListener("keydown",e=>{
+    if ($("helpDialog").open || $("restartDialog").open) return;
+    const key=e.key;
+    if (key==="p" || key==="P" || key==="Escape") {
+      if (!e.repeat && (state==="playing" || state==="paused")) {e.preventDefault();togglePause();}
+      return;
+    }
+    if ((state==="ready" || state==="over" || state==="paused") && (key==="Enter" || key===" ")) {
+      if (e.target.tagName==="BUTTON") return;
+      e.preventDefault();
+      if (state==="paused") togglePause(); else startGame();
+      return;
+    }
+    const keys={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"rotate",ArrowDown:"down"," ":"drop",
+      a:"left",d:"right",w:"rotate",s:"down"};
+    const name=keys[key];
+    if (!name || state!=="playing") return;
+    if (key===" " && e.target.tagName==="BUTTON") return;
+    e.preventDefault();
+    if (e.repeat && (name==="rotate" || name==="drop")) return;
+    action(name);
+  });
+  document.querySelectorAll("[data-action]").forEach(button=>{
+    const name=button.dataset.action;
+    let delay=0, repeat=0;
+    const stop=()=>{clearTimeout(delay);clearInterval(repeat);};
+    button.addEventListener("pointerdown",e=>{
+      e.preventDefault(); stop(); button.setPointerCapture(e.pointerId); action(name);
+      if (["left","right","down"].includes(name)) {
+        delay=setTimeout(()=>{action(name);repeat=setInterval(()=>action(name),75);},260);
+      }
+    });
+    for (const event of ["pointerup","pointercancel","lostpointercapture"]) button.addEventListener(event,stop);
+    button.addEventListener("click",e=>{if (e.detail===0) action(name);});
+  });
+  const touchControls=document.querySelector(".touch-controls");
+  const controlsPanel=touchControls.parentElement;
+  controlsPanel.classList.add("controls-panel");
+  const miniScore=document.createElement("span");
+  miniScore.id="miniScore"; miniScore.className="mini-score mono";
+  document.querySelector(".board-head").insertBefore(miniScore,$("status"));
+  const mobile=window.matchMedia("(max-width: 680px)");
+  function placeControls() {
+    if (mobile.matches) document.querySelector(".cabinet").appendChild(touchControls);
+    else controlsPanel.appendChild(touchControls);
+  }
+  mobile.addEventListener("change",placeControls);
+  document.addEventListener("visibilitychange",()=>{
+    if (document.hidden && state==="playing" && !$("helpDialog").open && !$("restartDialog").open) togglePause();
+    lastTime=0;
+  });
+  drawBackground(); makeDemo(); updateStats(); updateSound(); setState("ready");
+  placeControls(); drawPreviews(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

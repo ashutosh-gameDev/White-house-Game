@@ -3,6 +3,8 @@
   "buildCommand": "node build.mjs",
   "outputDirectory": "dist",
   "rewrites": [
+    {"source": "/highway-stack", "destination": "/highway-stack/index.html"},
+    {"source": "/sand-tetris", "destination": "/sand-tetris/index.html"},
     {"source": "/bagh-bakri", "destination": "/bagh-bakri/index.html"},
     {
       "source": "/chess",

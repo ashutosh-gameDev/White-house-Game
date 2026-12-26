@@ -3,6 +3,7 @@ import {readFile,writeFile,rename} from 'node:fs/promises';
 import {DAY,eventFor,makeCourse,regionalEvent,regions,configuredStage} from './public/course.js';
 import {normalizeCountry} from './public/countries.js';
 import {ready,verify} from './public/race.js';
+import {MAX_TICKS as STACK_TICKS,stackSeed,verifyStack} from './public/highway-stack/stack.js';
 import {MAX_TICKS,flightDay,flightSeed,verifyFlight} from './public/space-glider/flight.js';
 import {MAX_INPUT_SIZE,climbSeed,verifyClimb} from './public/jelly-hop/climb.js';
 
@@ -29,6 +30,9 @@ for(const color of ['w','b'])for(const piece of 'PNBRQK'){
  assets.set(path,'public'+path);
 }
 assets.set('/chess/pieces/LICENSE.txt','public/chess/pieces/LICENSE.txt');
+for(const path of ['/highway-stack','/highway-stack/','/highway-stack/index.html'])assets.set(path,'public/highway-stack/index.html');
+for(const name of ['game.css','game.js','stack.js','drone.png','cargo-ship.png','supply-boat.png','crate.png','container-medium.png','container-wide.png'])assets.set('/highway-stack/'+name,'public/highway-stack/'+name);
+for(const path of ['/sand-tetris','/sand-tetris/','/sand-tetris/index.html'])assets.set(path,'public/sand-tetris/index.html');
 for(const path of ['/bagh-bakri','/bagh-bakri/','/bagh-bakri/index.html'])assets.set(path,'public/bagh-bakri/index.html');
 for(const name of ['game.css','game.js'])assets.set('/bagh-bakri/'+name,'public/bagh-bakri/'+name);
 for(const path of ['/chess','/chess/','/chess/index.html'])assets.set(path,'public/chess/index.html');
@@ -104,7 +108,7 @@ function json(res,status,payload){
  res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});
  res.end(JSON.stringify(payload));
 }
-const savedFlights={glider:{storageKey:"glider-v2",seed:flightSeed,verify:verifyFlight,limit:MAX_TICKS},jelly:{seed:climbSeed,verify:verifyClimb,limit:MAX_INPUT_SIZE}};
+const savedFlights={"highway-stack":{allTime:true,seed:stackSeed,verify:verifyStack,limit:STACK_TICKS},glider:{storageKey:"glider-v2",seed:flightSeed,verify:verifyFlight,limit:MAX_TICKS},jelly:{seed:climbSeed,verify:verifyClimb,limit:MAX_INPUT_SIZE}};
 const publicFlight=(day,runs,id,seed)=>{
  const index=runs.findIndex(run=>run.id===id);
  return {
@@ -115,12 +119,13 @@ const publicFlight=(day,runs,id,seed)=>{
 };
 async function handleFlight(req,res,url,game){
  const day=flightDay(),store=savedFlights[game],seed=store.seed(day);
- if(store.local?.day!==day)store.local={day,runs:[]};
+ const boardDay=store.allTime?0:day;
+ if(store.local?.day!==boardDay)store.local={day:boardDay,runs:[]};
  if(process.env.VERCEL&&!cloud)return json(res,503,{error:'Leaderboard storage is not configured.'});
  if(req.method==='GET'){
   if(cloud&&(!store.cached||store.cached.day!==day||store.cached.until<Date.now())){
    const entry={day,until:Date.now()+45_000};
-   entry.result=cloud.flightBoard(day,store.storageKey??game).catch(error=>{
+   entry.result=cloud.flightBoard(boardDay,store.storageKey??game).catch(error=>{
     if(store.cached===entry)store.cached=null;
     throw error;
    });
@@ -152,7 +157,7 @@ async function handleFlight(req,res,url,game){
  const record={id,name:name.trim(),inputs,country:normalizeCountry(country),distance};
  let rows;
  if(cloud){
-  rows=await cloud.saveFlight(day,record,store.storageKey??game);
+  rows=await cloud.saveFlight(boardDay,record,store.storageKey??game);
   store.cached=null;
  }else{
   const current=store.local.runs;
@@ -220,7 +225,7 @@ export async function handleRequest(req,res,endpoint){
    return res.end(data);
   }
   if(path==='/api/touch-red')return await handleTouchRed(req,res,url);
-  if(path==='/api/glider'||path==='/api/jelly')return await handleFlight(req,res,url,path.slice(5));
+  if(path==='/api/glider'||path==='/api/jelly'||path==='/api/highway-stack')return await handleFlight(req,res,url,path.slice(5));
   if(process.env.VERCEL&&!cloud)return json(res,503,{error:'Leaderboard storage is not configured.'});
   const requested=url.searchParams.get('region');
   const region=Object.hasOwn(regions,requested)?requested:'plains';
